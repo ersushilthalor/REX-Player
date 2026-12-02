@@ -29,6 +29,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -209,7 +213,8 @@ fun MoreSheet(
           0 -> ControlsTab(
             viewModel = viewModel,
             onDismissRequest = onDismissRequest,
-            onShowSheet = onShowSheet
+            onShowSheet = onShowSheet,
+            onEnterFiltersPanel = onEnterFiltersPanel,
           )
           1 -> AestheticsTab()
           2 -> GesturesTab()
@@ -458,6 +463,7 @@ fun ControlsTab(
   viewModel: PlayerViewModel,
   onDismissRequest: () -> Unit,
   onShowSheet: (Sheets) -> Unit,
+  onEnterFiltersPanel: () -> Unit,
 ) {
   val appearancePreferences = koinInject<AppearancePreferences>()
   val playerPreferences = koinInject<PlayerPreferences>()
@@ -593,8 +599,59 @@ fun ControlsTab(
       Text(
           text = stringResource(R.string.player_sheets_extended_controls_title),
           style = MaterialTheme.typography.titleLarge,
-          modifier = Modifier.padding(bottom = MaterialTheme.spacing.medium)
+          modifier = Modifier.padding(bottom = MaterialTheme.spacing.small)
       )
+
+      Row(
+          modifier = Modifier
+              .fillMaxWidth()
+              .padding(bottom = MaterialTheme.spacing.medium),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+          FilledTonalButton(
+              onClick = {
+                  onDismissRequest()
+                  onShowSheet(Sheets.GeminiAssistant)
+              },
+              modifier = Modifier
+                  .weight(1f)
+                  .testTag("more_quick_gemini_button"),
+          ) {
+              Icon(
+                  imageVector = Icons.Default.AutoAwesome,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                  text = stringResource(R.string.btn_label_gemini_ai),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+              )
+          }
+
+          FilledTonalButton(
+              onClick = {
+                  onDismissRequest()
+                  onEnterFiltersPanel()
+              },
+              modifier = Modifier
+                  .weight(1f)
+                  .testTag("more_quick_enhance_button"),
+          ) {
+              Icon(
+                  imageVector = Icons.Default.AutoFixHigh,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                  text = stringResource(R.string.btn_label_video_enhance),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+              )
+          }
+      }
 
       FlowRow(
           horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),

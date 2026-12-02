@@ -75,6 +75,9 @@ import xyz.mpv.rex.ui.player.controls.components.sheets.ChapterSheetItem
 import xyz.mpv.rex.ui.player.controls.components.sheets.activeChapterSheetItem
 import xyz.mpv.rex.ui.player.controls.components.sheets.mergeChapterSheetItems
 import xyz.mpv.rex.ui.player.controls.components.sheets.nextChapterSheetItem
+import xyz.mpv.rex.ui.player.ai.GeminiVideoAssistant
+import xyz.mpv.rex.ui.player.enhance.VideoEnhanceManager
+import xyz.mpv.rex.ui.player.enhance.VideoEnhancePreset
 
 
 enum class RepeatMode {
@@ -638,6 +641,13 @@ class PlayerViewModel(
   // Expose ambient mode state through the controller
   val isAmbientEnabled: StateFlow<Boolean> = ambientController.isAmbientEnabled
 
+  // Gemini multimodal video assistant (video description & Q&A)
+  val geminiAssistant = GeminiVideoAssistant(viewModelScope)
+
+  // Live Video Enhance state
+  private val _isVideoEnhanceEnabled = MutableStateFlow(decoderPreferences.enhanceEnabled.get())
+  val isVideoEnhanceEnabled: StateFlow<Boolean> = _isVideoEnhanceEnabled.asStateFlow()
+
   init {
     // Track selection is now handled by TrackSelector in PlayerActivity
 
@@ -663,6 +673,13 @@ class PlayerViewModel(
           hasNext = hasNext(),
           hasPrevious = hasPrevious(),
         )
+      }
+    }
+
+    // Keep live video enhance toggle state synced with preferences
+    viewModelScope.launch {
+      decoderPreferences.enhanceEnabled.changes().collect { enabled ->
+        _isVideoEnhanceEnabled.value = enabled
       }
     }
 
@@ -2284,6 +2301,27 @@ class PlayerViewModel(
   // ==================== Ambient Mode Integration ====================
 
   fun toggleAmbientMode() = ambientController.toggleAmbientMode()
+
+  fun toggleVideoEnhance() {
+    val nextState = !decoderPreferences.enhanceEnabled.get()
+    decoderPreferences.enhanceEnabled.set(nextState)
+    _isVideoEnhanceEnabled.value = nextState
+    VideoEnhanceManager.applyLive(decoderPreferences)
+    val preset = VideoEnhancePreset.fromName(decoderPreferences.enhancePreset.get())
+    val statusText = if (nextState) {
+      host.context.getString(
+        R.string.enhance_osd_on,
+        host.context.getString(preset.titleRes),
+      )
+    } else {
+      host.context.getString(R.string.enhance_osd_off)
+    }
+    playerUpdate.value = PlayerUpdates.ShowText(statusText)
+  }
+
+  fun applyVideoEnhance(bypassForCompare: Boolean = false) {
+    VideoEnhanceManager.applyLive(decoderPreferences, bypassForCompare)
+  }
 
   fun onOrientationChanged(isPortrait: Boolean) {}
 

@@ -54,10 +54,15 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.HeadsetOff
 import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -1415,6 +1420,106 @@ fun RenderPlayerButton(
             )
           }
         }
+      }
+    }
+
+    PlayerButton.GEMINI_AI -> {
+      if (isMoreSheet) {
+        Surface(
+          shape = itemShape,
+          color = surfaceColor,
+          contentColor = contentColor,
+          border = borderColor,
+          modifier = Modifier
+            .height(buttonSize)
+            .clip(itemShape)
+            .testTag("more_sheet_gemini_ai")
+            .clickable { onOpenSheet(Sheets.GeminiAssistant) },
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.AutoAwesome,
+              contentDescription = null,
+              modifier = Modifier.size(22.dp),
+            )
+            Text(
+              text = stringResource(R.string.btn_label_gemini_ai),
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+            )
+          }
+        }
+      } else {
+        ControlsButton(
+          icon = Icons.Outlined.AutoAwesome,
+          title = stringResource(R.string.btn_label_gemini_ai),
+          onClick = { onOpenSheet(Sheets.GeminiAssistant) },
+          modifier = Modifier
+            .size(buttonSize)
+            .testTag("player_button_gemini_ai"),
+        )
+      }
+    }
+
+    PlayerButton.VIDEO_ENHANCE -> {
+      val isEnhanceActive by viewModel.isVideoEnhanceEnabled.collectAsState()
+      val icon = if (isEnhanceActive) Icons.Filled.AutoFixHigh else Icons.Outlined.AutoFixHigh
+
+      if (isMoreSheet) {
+        Surface(
+          shape = itemShape,
+          color = if (isEnhanceActive) activeSurfaceColor else surfaceColor,
+          contentColor = if (isEnhanceActive) activeContentColor else contentColor,
+          border = if (isEnhanceActive) activeBorderColor else borderColor,
+          modifier = Modifier
+            .height(buttonSize)
+            .clip(itemShape)
+            .testTag("more_sheet_video_enhance")
+            .combinedClickable(
+              onClick = {
+                clickEvent()
+                viewModel.toggleVideoEnhance()
+              },
+              onLongClick = {
+                clickEvent()
+                onOpenPanel(Panels.VideoFilters)
+              },
+              interactionSource = remember { MutableInteractionSource() },
+              indication = ripple(),
+            ),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller),
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = null,
+              modifier = Modifier.size(22.dp),
+            )
+            Text(
+              text = stringResource(R.string.btn_label_video_enhance),
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+            )
+          }
+        }
+      } else {
+        ControlsButton(
+          icon = icon,
+          title = stringResource(R.string.btn_label_video_enhance),
+          onClick = { viewModel.toggleVideoEnhance() },
+          onLongClick = { onOpenPanel(Panels.VideoFilters) },
+          isActive = isEnhanceActive,
+          modifier = Modifier
+            .size(buttonSize)
+            .testTag("player_button_video_enhance"),
+        )
       }
     }
 

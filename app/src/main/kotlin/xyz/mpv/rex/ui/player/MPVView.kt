@@ -15,6 +15,7 @@ import xyz.mpv.rex.preferences.SubtitlesPreferences
 import xyz.mpv.rex.domain.anime4k.Anime4KManager
 import xyz.mpv.rex.ui.player.PlayerActivity.Companion.TAG
 import xyz.mpv.rex.ui.player.controls.components.panels.toColorHexString
+import xyz.mpv.rex.ui.player.enhance.VideoEnhanceManager
 import `is`.xyz.mpv.BaseMPVView
 import `is`.xyz.mpv.KeyMapping
 import `is`.xyz.mpv.MPVLib
@@ -273,6 +274,10 @@ class MPVView(
       Debanding.None -> {}
       Debanding.CPU -> MPVLib.command("vf", "add", "@deband:gradfun=radius=12")
       Debanding.GPU -> MPVLib.setOptionString("deband", "yes")
+    }
+
+    if (decoderPreferences.enhanceEnabled.get()) {
+      VideoEnhanceManager.applyLive(decoderPreferences)
     }
 
     advancedPreferences.enabledStatisticsPage.get().let {

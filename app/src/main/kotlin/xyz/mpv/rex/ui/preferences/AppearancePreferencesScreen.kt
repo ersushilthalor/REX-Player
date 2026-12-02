@@ -295,7 +295,7 @@ object AppearancePreferencesScreen : Screen {
                         val enableTabYou by browserPreferences.enableTabYou.collectAsState()
                         val enableTabRecents by browserPreferences.enableTabRecents.collectAsState()
                         val enableTabPlaylists by browserPreferences.enableTabPlaylists.collectAsState()
-                        val enableTabNetwork by browserPreferences.enableTabNetwork.collectAsState()
+                        val enableTabDownloader by browserPreferences.enableTabDownloader.collectAsState()
                         val bottomNavOrder by browserPreferences.bottomNavOrder.collectAsState()
 
                         val orderedTabIds = remember(bottomNavOrder) {
@@ -308,7 +308,7 @@ object AppearancePreferencesScreen : Screen {
                             enableTabYou,
                             enableTabRecents,
                             enableTabPlaylists,
-                            enableTabNetwork
+                            enableTabDownloader
                         ) {
                             val items = mutableListOf<BottomNavTabItem>()
                             for (id in orderedTabIds) {
@@ -357,14 +357,14 @@ object AppearancePreferencesScreen : Screen {
                                             )
                                         )
                                     }
-                                    "network" -> items.add(
+                                    "downloader" -> items.add(
                                         BottomNavTabItem(
-                                            id = "network",
-                                            titleRes = R.string.pref_appearance_tab_network_title,
-                                            summaryRes = R.string.pref_appearance_tab_network_summary,
-                                            value = enableTabNetwork,
+                                            id = "downloader",
+                                            titleRes = R.string.pref_appearance_tab_downloader_title,
+                                            summaryRes = R.string.pref_appearance_tab_downloader_summary,
+                                            value = enableTabDownloader,
                                             enabled = true,
-                                            onValueChange = { browserPreferences.enableTabNetwork.set(it) }
+                                            onValueChange = { browserPreferences.enableTabDownloader.set(it) }
                                         )
                                     )
                                     "you" -> items.add(

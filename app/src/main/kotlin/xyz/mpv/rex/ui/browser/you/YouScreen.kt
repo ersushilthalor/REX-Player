@@ -185,7 +185,6 @@ object YouScreen : Screen {
       } else null
     }
     val isShortsEnabled by browserPreferences.enableShorts.collectAsState()
-    val enableTabNetwork by browserPreferences.enableTabNetwork.collectAsState()
     val mediaLayoutMode by browserPreferences.mediaLayoutMode.collectAsState()
     val folderGridColumnsPortrait by browserPreferences.folderGridColumnsPortrait.collectAsState()
     val folderGridColumnsLandscape by browserPreferences.folderGridColumnsLandscape.collectAsState()
@@ -334,7 +333,7 @@ object YouScreen : Screen {
                   playlistCount = playlistsWithCount.size,
                   onHistoryClick = { backStack.add(RecentlyPlayedScreen) },
                   onPlaylistsClick = { backStack.add(PlaylistScreen) },
-                  onNetworkClick = if (!enableTabNetwork) { { backStack.add(NetworkStreamingScreen) } } else null,
+                  onNetworkClick = { backStack.add(NetworkStreamingScreen) },
                   onShortsClick = if (!isShortsEnabled) { { backStack.add(ShortsScreen()) } } else null,
                 )
               }

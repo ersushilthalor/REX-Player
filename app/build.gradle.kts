@@ -7,6 +7,7 @@ plugins {
   alias(libs.plugins.kotlinx.serialization)
   alias(libs.plugins.ksp)
   alias(libs.plugins.room)
+  alias(libs.plugins.google.services)
 }
 
 android {
@@ -39,14 +40,17 @@ android {
 
   splits {
     abi {
-      isEnable = true
-      reset()
-      include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-      isUniversalApk = true
+      isEnable = false
     }
   }
 
   signingConfigs {
+    create("debugConfig") {
+      storeFile = file("${rootDir}/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
     create("release") {
       if (project.hasProperty("releaseKeyStore")) {
         storeFile = file(project.property("releaseKeyStore") as String)
@@ -107,7 +111,7 @@ android {
     }
 
     named("debug") {
-      applicationIdSuffix = ".debug"
+      signingConfig = signingConfigs.getByName("debugConfig")
       versionNameSuffix = "-${getCommitCount()}"
     }
   }
@@ -245,6 +249,12 @@ dependencies {
   implementation(libs.reorderable)
   implementation(libs.compose.markdown)
 
+  // Firebase AI Logic & App Check
+  implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.ai)
+  implementation(libs.firebase.appcheck.debug)
+  implementation(libs.firebase.appcheck.recaptcha)
+
   // Unit Testing
   testImplementation(libs.junit)
   testImplementation(libs.mockk)
@@ -254,12 +264,28 @@ dependencies {
 
 /* ---------------- Git helpers ---------------- */
 
-fun getCommitCount(): String =
-  providers.exec {
+fun getCommitCount(): String {
+  if (!rootProject.file(".git").exists()) return "1"
+  val output = providers.exec {
     commandLine("git", "rev-list", "--count", "HEAD")
-  }.standardOutput.asText.get().trim().ifEmpty { "0" }
+    isIgnoreExitValue = true
+  }
+  return if (output.result.get().exitValue == 0) {
+    output.standardOutput.asText.get().trim().ifEmpty { "1" }
+  } else {
+    "1"
+  }
+}
 
-fun getCommitSha(): String =
-  providers.exec {
+fun getCommitSha(): String {
+  if (!rootProject.file(".git").exists()) return "local"
+  val output = providers.exec {
     commandLine("git", "rev-parse", "--short", "HEAD")
-  }.standardOutput.asText.get().trim().ifEmpty { "unknown" }
+    isIgnoreExitValue = true
+  }
+  return if (output.result.get().exitValue == 0) {
+    output.standardOutput.asText.get().trim().ifEmpty { "local" }
+  } else {
+    "local"
+  }
+}

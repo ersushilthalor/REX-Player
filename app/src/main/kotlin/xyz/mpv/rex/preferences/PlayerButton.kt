@@ -5,6 +5,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Segment
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Camera
 import androidx.compose.material.icons.outlined.LockOpen
@@ -61,6 +63,8 @@ enum class PlayerButton(
   AMBIENT_MODE(Icons.Outlined.BlurOn),
   SLEEP_TIMER(Icons.Outlined.Timer),
   VIDEO_QUALITY(Icons.Outlined.HighQuality),
+  GEMINI_AI(Icons.Outlined.AutoAwesome),
+  VIDEO_ENHANCE(Icons.Outlined.AutoFixHigh),
   NONE(Icons.Outlined.Bookmarks),
 }
 
@@ -106,5 +110,7 @@ fun getPlayerButtonLabel(button: PlayerButton): String =
     PlayerButton.AMBIENT_MODE -> stringResource(R.string.btn_label_ambient_mode)
     PlayerButton.SLEEP_TIMER -> stringResource(R.string.btn_label_sleep_timer)
     PlayerButton.VIDEO_QUALITY -> stringResource(R.string.btn_label_quality)
+    PlayerButton.GEMINI_AI -> stringResource(R.string.btn_label_gemini_ai)
+    PlayerButton.VIDEO_ENHANCE -> stringResource(R.string.btn_label_video_enhance)
     PlayerButton.NONE -> stringResource(R.string.btn_label_none)
   }

@@ -35,5 +35,12 @@ class DecoderPreferences(
   val enableHdrToys = preferenceStore.getBoolean("enable_hdrtoys", false)
   val hdrToysToneMapping = preferenceStore.getString("hdrtoys_tone_mapping", "ASTRA")
   val hdrToysGamutMapping = preferenceStore.getString("hdrtoys_gamut_mapping", "BOTTOSSON")
+
+  // Live Video Enhance Preferences
+  val enhanceEnabled = preferenceStore.getBoolean("video_enhance_enabled", false)
+  val enhancePreset = preferenceStore.getString("video_enhance_preset", "HD_CLARITY")
+  val enhanceStrength = preferenceStore.getInt("video_enhance_strength", 70)
+  val enhanceSharpness = preferenceStore.getInt("video_enhance_sharpness", 60)
+  val enhanceDenoise = preferenceStore.getBoolean("video_enhance_denoise", true)
 }
 

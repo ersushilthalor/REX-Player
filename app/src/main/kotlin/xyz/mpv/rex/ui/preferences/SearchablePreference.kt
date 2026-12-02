@@ -149,9 +149,9 @@ object SearchablePreferences {
                 targetIndex = 5,
             ))
             add(SearchablePreference(
-                titleRes = R.string.pref_appearance_tab_network_title,
-                summaryRes = R.string.pref_appearance_tab_network_summary,
-                keywords = listOf("network", "tab", "navigation", "bottom bar", "smb", "stream"),
+                titleRes = R.string.pref_appearance_tab_downloader_title,
+                summaryRes = R.string.pref_appearance_tab_downloader_summary,
+                keywords = listOf("downloader", "youtube", "download", "tab", "navigation", "bottom bar"),
                 category = "Appearance",
                 screen = AppearancePreferencesScreen,
                 targetIndex = 5,

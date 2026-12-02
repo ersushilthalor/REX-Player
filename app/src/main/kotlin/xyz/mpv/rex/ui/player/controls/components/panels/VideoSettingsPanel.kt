@@ -30,25 +30,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Gradient
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.NotInterested
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +72,8 @@ import xyz.mpv.rex.ui.player.DebandSettings
 import xyz.mpv.rex.ui.player.Debanding
 import xyz.mpv.rex.ui.player.FilterPreset
 import xyz.mpv.rex.ui.player.VideoFilters
+import xyz.mpv.rex.ui.player.enhance.VideoEnhanceManager
+import xyz.mpv.rex.ui.player.enhance.VideoEnhancePreset
 import xyz.mpv.rex.ui.theme.spacing
 
 import androidx.compose.animation.AnimatedVisibility
@@ -246,6 +255,10 @@ private fun VideoSettingsContent(
       .padding(bottom = MaterialTheme.spacing.large),
     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
   ) {
+    LiveVideoEnhanceSection(decoderPreferences)
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+
     VideoSettingsPresetsSection(decoderPreferences)
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
@@ -255,6 +268,205 @@ private fun VideoSettingsContent(
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
 
     VideoSettingsDebandingSection(decoderPreferences)
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiveVideoEnhanceSection(
+  decoderPreferences: DecoderPreferences,
+) {
+  val enhanceEnabled by decoderPreferences.enhanceEnabled.collectAsState()
+  val enhancePresetName by decoderPreferences.enhancePreset.collectAsState()
+  val enhanceStrength by decoderPreferences.enhanceStrength.collectAsState()
+  val enhanceSharpness by decoderPreferences.enhanceSharpness.collectAsState()
+  val enhanceDenoise by decoderPreferences.enhanceDenoise.collectAsState()
+  var isComparingOriginal by remember { mutableStateOf(false) }
+
+  val selectedPreset = VideoEnhancePreset.fromName(enhancePresetName)
+
+  // Ensure original-preview bypass is restored when closing the panel
+  DisposableEffect(Unit) {
+    onDispose {
+      if (isComparingOriginal) {
+        VideoEnhanceManager.applyLive(decoderPreferences, bypassForCompare = false)
+      }
+    }
+  }
+
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = if (enhanceEnabled) {
+      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+    } else {
+      MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+    },
+    border = BorderStroke(
+      1.dp,
+      if (enhanceEnabled) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+      } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+      },
+    ),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(
+            imageVector = Icons.Default.AutoFixHigh,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+          )
+          Column {
+            Text(
+              text = stringResource(R.string.enhance_section_title),
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text = stringResource(R.string.enhance_section_subtitle),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+        Switch(
+          checked = enhanceEnabled,
+          onCheckedChange = { enabled ->
+            isComparingOriginal = false
+            decoderPreferences.enhanceEnabled.set(enabled)
+            VideoEnhanceManager.applyLive(decoderPreferences)
+          },
+          modifier = Modifier.testTag("enhance_master_switch"),
+        )
+      }
+
+      if (enhanceEnabled) {
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          VideoEnhancePreset.entries.forEach { preset ->
+            FilterChip(
+              selected = selectedPreset == preset,
+              onClick = {
+                isComparingOriginal = false
+                decoderPreferences.enhancePreset.set(preset.name)
+                VideoEnhanceManager.applyLive(decoderPreferences)
+              },
+              label = { Text(stringResource(preset.titleRes)) },
+              modifier = Modifier.testTag("enhance_preset_${preset.name}"),
+            )
+          }
+        }
+
+        Text(
+          text = stringResource(selectedPreset.descRes),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        SliderItem(
+          label = stringResource(R.string.enhance_strength_label),
+          value = enhanceStrength,
+          valueText = "$enhanceStrength%",
+          onChange = {
+            isComparingOriginal = false
+            decoderPreferences.enhanceStrength.set(it)
+            VideoEnhanceManager.applyLive(decoderPreferences)
+          },
+          min = 0,
+          max = 100,
+          modifier = Modifier.testTag("enhance_strength_slider"),
+        )
+
+        SliderItem(
+          label = stringResource(R.string.enhance_sharpness_label),
+          value = enhanceSharpness,
+          valueText = "$enhanceSharpness%",
+          onChange = {
+            isComparingOriginal = false
+            decoderPreferences.enhanceSharpness.set(it)
+            VideoEnhanceManager.applyLive(decoderPreferences)
+          },
+          min = 0,
+          max = 100,
+          modifier = Modifier.testTag("enhance_sharpness_slider"),
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = stringResource(R.string.enhance_denoise_label),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+          )
+          Switch(
+            checked = enhanceDenoise,
+            onCheckedChange = {
+              isComparingOriginal = false
+              decoderPreferences.enhanceDenoise.set(it)
+              VideoEnhanceManager.applyLive(decoderPreferences)
+            },
+            modifier = Modifier.testTag("enhance_denoise_switch"),
+          )
+        }
+
+        FilledTonalButton(
+          onClick = {
+            val nextCompare = !isComparingOriginal
+            isComparingOriginal = nextCompare
+            VideoEnhanceManager.applyLive(decoderPreferences, bypassForCompare = nextCompare)
+          },
+          colors = if (isComparingOriginal) {
+            ButtonDefaults.filledTonalButtonColors(
+              containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+              contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+          } else {
+            ButtonDefaults.filledTonalButtonColors()
+          },
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("enhance_compare_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Default.Compare,
+            contentDescription = null,
+            modifier = Modifier
+              .padding(end = 8.dp)
+              .size(18.dp),
+          )
+          Text(
+            text = stringResource(
+              if (isComparingOriginal) R.string.enhance_compare_showing_original
+              else R.string.enhance_compare_preview_original,
+            ),
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+      }
+    }
   }
 }
 

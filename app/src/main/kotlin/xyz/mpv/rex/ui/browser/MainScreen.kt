@@ -23,9 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
@@ -62,7 +62,7 @@ import xyz.mpv.rex.preferences.preference.collectAsState
 import xyz.mpv.rex.presentation.Screen
 import xyz.mpv.rex.ui.browser.dialogs.CommunityLinksDialog
 import xyz.mpv.rex.ui.browser.folderlist.FolderListScreen
-import xyz.mpv.rex.ui.browser.networkstreaming.NetworkStreamingScreen
+import xyz.mpv.rex.feature.downloader.DownloaderScreen
 import xyz.mpv.rex.ui.browser.playlist.PlaylistScreen
 import xyz.mpv.rex.ui.browser.recentlyplayed.RecentlyPlayedScreen
 import xyz.mpv.rex.ui.browser.shorts.ShortsScreen
@@ -194,7 +194,7 @@ object MainScreen : Screen {
     val enableTabYou by browserPreferences.enableTabYou.collectAsState()
     val enableTabRecents by browserPreferences.enableTabRecents.collectAsState()
     val enableTabPlaylists by browserPreferences.enableTabPlaylists.collectAsState()
-    val enableTabNetwork by browserPreferences.enableTabNetwork.collectAsState()
+    val enableTabDownloader by browserPreferences.enableTabDownloader.collectAsState()
     val bottomNavOrder by browserPreferences.bottomNavOrder.collectAsState()
     val motionPreset by appearancePreferences.navigationMotionStyle.collectAsState()
     val customProfileImagePath by appearancePreferences.customProfileImagePath.collectAsState()
@@ -217,12 +217,12 @@ object MainScreen : Screen {
     val youLabel = stringResource(R.string.you)
     val recentsLabel = stringResource(R.string.recents)
     val playlistsLabel = stringResource(R.string.playlists)
-    val networkLabel = stringResource(R.string.network)
+    val downloaderLabel = stringResource(R.string.downloader)
 
     val visibleTabs = remember(
-      isShortsEnabled, enableTabYou, enableTabRecents, enableTabPlaylists, enableTabNetwork,
+      isShortsEnabled, enableTabYou, enableTabRecents, enableTabPlaylists, enableTabDownloader,
       bottomNavOrder,
-      homeLabel, shortsLabel, youLabel, recentsLabel, playlistsLabel, networkLabel
+      homeLabel, shortsLabel, youLabel, recentsLabel, playlistsLabel, downloaderLabel
     ) {
       val rawTabs = buildList {
         add(
@@ -253,10 +253,10 @@ object MainScreen : Screen {
             )
           }
         }
-        if (enableTabNetwork) {
+        if (enableTabDownloader) {
           add(
-            VisibleTab("network", networkLabel, Icons.Filled.Language, RexIcons.Language) {
-              NetworkStreamingScreen.Content()
+            VisibleTab("downloader", downloaderLabel, Icons.Filled.Download, null) {
+              DownloaderScreen.Content()
             }
           )
         }

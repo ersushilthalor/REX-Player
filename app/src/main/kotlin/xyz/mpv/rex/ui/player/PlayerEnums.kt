@@ -159,6 +159,7 @@ enum class Sheets {
   SleepTimer,
   ClipExport,
   VideoQuality,
+  GeminiAssistant,
 }
 
 enum class Panels {

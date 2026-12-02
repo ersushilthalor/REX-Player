@@ -353,6 +353,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <service
+            android:name=".feature.downloader.VideoDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <activity
             android:name=".feature.webshare.WebShareActivity"
             android:exported="true"

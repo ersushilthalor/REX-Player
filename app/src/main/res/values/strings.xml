@@ -1651,4 +1651,77 @@
     </plurals>
     <string name="pref_show_hidden_files_title">Show hidden folders and files</string>
     <string name="pref_show_hidden_files_summary">Include media in folders and files whose names start with a dot. The .nomedia setting applies separately.</string>
+
+    <!-- Common Actions -->
+    <string name="clear">Clear</string>
+    <string name="generic_retry">Retry</string>
+
+    <!-- Inbuilt Video Downloader -->
+    <string name="downloader">Downloader</string>
+    <string name="pref_appearance_tab_downloader_title">Downloader Tab</string>
+    <string name="pref_appearance_tab_downloader_summary">Paste YouTube links, pick video quality, and download in background</string>
+    <string name="downloader_card_title">YouTube Video Downloader</string>
+    <string name="downloader_card_subtitle">Paste any YouTube or Shorts link to inspect qualities and download in background</string>
+    <string name="downloader_url_label">YouTube URL</string>
+    <string name="downloader_url_placeholder">https://youtube.com/watch?v=...</string>
+    <string name="downloader_paste">Paste</string>
+    <string name="downloader_get_qualities">Get Qualities</string>
+    <string name="downloader_clipboard_empty">Clipboard is empty</string>
+    <string name="downloader_fetching_title">Fetching video details…</string>
+    <string name="downloader_fetching_subtitle">Checking available resolutions and audio streams</string>
+    <string name="downloader_error_title">Could not load video</string>
+    <string name="downloader_available_qualities">Available Qualities</string>
+    <string name="downloader_download_button">Download %1$s</string>
+    <string name="downloader_started_toast">Downloading %1$s in background</string>
+    <string name="downloader_queue_header">Downloads (%1$d)</string>
+    <string name="downloader_background_active">Running in background</string>
+    <string name="downloader_no_downloads_title">No downloads yet</string>
+    <string name="downloader_no_downloads_subtitle">Fetched downloads will appear here and save to Downloads/REX Player</string>
+    <string name="downloader_hint_title">Background Downloads</string>
+    <string name="downloader_hint_body">HD streams automatically combine crisp video and audio locally and stay downloadable while using other apps.</string>
+    <string name="downloader_notification_channel_name">Video Downloads</string>
+    <string name="downloader_notification_channel_desc">Background video and audio download progress</string>
+    <string name="downloader_notification_preparing">Preparing download</string>
+    <string name="downloader_notification_starting">Connecting to stream…</string>
+    <string name="downloader_notification_muxing">Merging video &amp; audio…</string>
+    <string name="downloader_notification_completed">Saved to Downloads/REX Player/%1$s</string>
+
+    <!-- Player Buttons -->
+    <string name="btn_label_gemini_ai">Ask Gemini</string>
+    <string name="btn_label_video_enhance">Live Enhance</string>
+
+    <!-- Gemini Video AI Assistant -->
+    <string name="gemini_sheet_title">Gemini Video AI</string>
+    <string name="gemini_current_video">Current Video</string>
+    <string name="gemini_describe_video">Describe Video</string>
+    <string name="gemini_analyze_scene">Analyze Scene</string>
+    <string name="gemini_chip_summarize">Summarize this video</string>
+    <string name="gemini_chip_key_points">What are the key details?</string>
+    <string name="gemini_chip_whats_happening">Explain what is happening</string>
+    <string name="gemini_empty_title">Ask anything about this video</string>
+    <string name="gemini_empty_subtitle">Tap Describe Video or type any question about the current scene, objects, text, or context.</string>
+    <string name="gemini_input_placeholder">Ask a question about the video…</string>
+    <string name="gemini_send">Send</string>
+    <string name="gemini_analyzing_video">Analyzing video frames…</string>
+
+    <!-- Live Video Enhance -->
+    <string name="enhance_section_title">Live Video Enhance</string>
+    <string name="enhance_section_subtitle">Real-time GPU clarity, contrast &amp; sharpness</string>
+    <string name="enhance_preset_clarity">HD Clarity</string>
+    <string name="enhance_preset_clarity_desc">Balanced crispness, clean shadows, and natural colors</string>
+    <string name="enhance_preset_vivid">Vivid Pop</string>
+    <string name="enhance_preset_vivid_desc">Punchy colors and bright dynamic highlights</string>
+    <string name="enhance_preset_cinema">Cinema HDR</string>
+    <string name="enhance_preset_cinema_desc">Deep filmic contrast with rich shadow detail</string>
+    <string name="enhance_preset_low_light">Night Boost</string>
+    <string name="enhance_preset_low_light_desc">Lifts dark scenes and improves night visibility</string>
+    <string name="enhance_preset_anime">Anime Crisp</string>
+    <string name="enhance_preset_anime_desc">Sharp cel lines, smooth gradients, and vibrant animation</string>
+    <string name="enhance_strength_label">Enhance Strength</string>
+    <string name="enhance_sharpness_label">Edge Crispness</string>
+    <string name="enhance_denoise_label">Smooth Banding &amp; Noise</string>
+    <string name="enhance_compare_preview_original">Show Original (Compare)</string>
+    <string name="enhance_compare_showing_original">Showing Original · Tap to Re-apply</string>
+    <string name="enhance_osd_on">Live Enhance ON (%1$s)</string>
+    <string name="enhance_osd_off">Live Enhance OFF</string>
 </resources>
