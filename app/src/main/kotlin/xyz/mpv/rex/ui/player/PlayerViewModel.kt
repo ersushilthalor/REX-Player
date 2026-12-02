@@ -485,6 +485,9 @@ class PlayerViewModel(
   private val _videoZoom = MutableStateFlow(0f)
   val videoZoom: StateFlow<Float> = _videoZoom.asStateFlow()
 
+  private val _photonSpecialVideo = MutableStateFlow(PhotonSpecialVideoPlaybackState())
+  val photonSpecialVideo: StateFlow<PhotonSpecialVideoPlaybackState> = _photonSpecialVideo.asStateFlow()
+
  // Video aspect ratio (now persisted via preferences)
   private val _videoAspect = MutableStateFlow(
     if (playerPreferences.rememberVideoAspect.get()) {
@@ -1434,7 +1437,11 @@ class PlayerViewModel(
     persistToPreferences: Boolean = true,
   ) {
     if (resetZoomAndPan) {
-      setVideoZoom(0f)
+      if (_photonSpecialVideo.value.isSpecialVideo) {
+        setPhotonSpecialVideoZoom(1f, persistToPreferences)
+      } else {
+        setVideoZoom(0f, persistToPreferences)
+      }
       setVideoPan(0f, 0f)
     }
     @Suppress("DEPRECATION")
@@ -1612,11 +1619,89 @@ class PlayerViewModel(
   // ==================== Video Zoom ====================
 
   fun setVideoZoom(zoom: Float, persistToPreferences: Boolean = true) {
+    val special = _photonSpecialVideo.value
+    if (special.isSpecialVideo) {
+      val lensBase = when (special.activeLens) {
+        PhotonVideoLens.ULTRA_WIDE -> 0.5f
+        PhotonVideoLens.TELEPHOTO -> 3.5f
+        PhotonVideoLens.MAIN -> 1f
+      }
+      setPhotonSpecialVideoZoom(lensBase * Math.pow(2.0, zoom.toDouble()).toFloat(), persistToPreferences)
+      return
+    }
+
     _videoZoom.value = zoom
     MPVLib.setPropertyDouble("video-zoom", zoom.toDouble())
 
     if (persistToPreferences && playerPreferences.rememberVideoAspect.get()) {
       playerPreferences.defaultVideoZoom.set(zoom)
+    }
+  }
+
+  fun clearPhotonSpecialVideo() {
+    _photonSpecialVideo.value = PhotonSpecialVideoPlaybackState()
+  }
+
+  fun configurePhotonSpecialVideo(
+    mainTrackId: Int,
+    ultraWideTrackId: Int,
+    telephotoTrackId: Int?,
+  ) {
+    if (mainTrackId <= 0 || ultraWideTrackId <= 0 || mainTrackId == ultraWideTrackId) return
+    if (telephotoTrackId != null &&
+      (telephotoTrackId <= 0 || telephotoTrackId == mainTrackId || telephotoTrackId == ultraWideTrackId)
+    ) return
+
+    _photonSpecialVideo.value = PhotonSpecialVideoPlaybackState(
+      isSpecialVideo = true,
+      mainTrackId = mainTrackId,
+      ultraWideTrackId = ultraWideTrackId,
+      telephotoTrackId = telephotoTrackId,
+      activeTrackId = mainTrackId,
+      activeLens = PhotonVideoLens.MAIN,
+      zoomRatio = 1f,
+    )
+    _videoZoom.value = 0f
+    MPVLib.setPropertyInt("vid", mainTrackId)
+    MPVLib.setPropertyDouble("video-zoom", 0.0)
+  }
+
+  fun setPhotonSpecialVideoZoom(requestedZoom: Float, persistToPreferences: Boolean = true) {
+    val current = _photonSpecialVideo.value
+    if (!current.isSpecialVideo) return
+
+    val minimum = if (current.ultraWideTrackId != null) 0.5f else 1f
+    val zoomRatio = requestedZoom.coerceIn(minimum, 3.5f)
+    val targetLens = when {
+      zoomRatio < 1f && current.ultraWideTrackId != null -> PhotonVideoLens.ULTRA_WIDE
+      zoomRatio >= 3.35f && current.telephotoTrackId != null -> PhotonVideoLens.TELEPHOTO
+      else -> PhotonVideoLens.MAIN
+    }
+    val targetTrackId = when (targetLens) {
+      PhotonVideoLens.ULTRA_WIDE -> current.ultraWideTrackId
+      PhotonVideoLens.TELEPHOTO -> current.telephotoTrackId
+      PhotonVideoLens.MAIN -> current.mainTrackId
+    } ?: current.mainTrackId ?: return
+    val lensBase = when (targetLens) {
+      PhotonVideoLens.ULTRA_WIDE -> 0.5f
+      PhotonVideoLens.MAIN -> 1f
+      PhotonVideoLens.TELEPHOTO -> 3.5f
+    }
+    val mpvZoom = (kotlin.math.ln(zoomRatio / lensBase) / kotlin.math.ln(2f)).coerceIn(-1.2f, 2.2f)
+
+    if (targetTrackId != current.activeTrackId) {
+      MPVLib.setPropertyInt("vid", targetTrackId)
+    }
+    MPVLib.setPropertyDouble("video-zoom", mpvZoom.toDouble())
+    _videoZoom.value = mpvZoom
+    _photonSpecialVideo.value = current.copy(
+      activeTrackId = targetTrackId,
+      activeLens = targetLens,
+      zoomRatio = zoomRatio,
+    )
+
+    if (persistToPreferences && playerPreferences.rememberVideoAspect.get()) {
+      playerPreferences.defaultVideoZoom.set(mpvZoom)
     }
   }
 
@@ -1639,7 +1724,11 @@ class PlayerViewModel(
   }
 
   fun resetVideoZoom() {
-    setVideoZoom(0f)
+    if (_photonSpecialVideo.value.isSpecialVideo) {
+      setPhotonSpecialVideoZoom(1f)
+    } else {
+      setVideoZoom(0f)
+    }
   }
 
   private val _advancedZoomEnabled = MutableStateFlow(false)

@@ -118,6 +118,7 @@ import xyz.mpv.rex.ui.player.PlaybackControlsPosition
 import xyz.mpv.rex.ui.player.PlayerActivity
 import xyz.mpv.rex.ui.player.PlayerUpdates
 import xyz.mpv.rex.ui.player.PlayerViewModel
+import xyz.mpv.rex.ui.player.PhotonVideoLens
 import xyz.mpv.rex.ui.player.PlayerTutorialManager
 import xyz.mpv.rex.ui.player.Sheets
 import xyz.mpv.rex.ui.player.TrackSelector
@@ -424,6 +425,7 @@ fun PlayerControls(
         val playerPauseButton = createRef()
         val playerLoadingRef = createRef()
         val seekbar = createRef()
+        val photonSpecialZoom = createRef()
         val (playerUpdates, playerLockHint) = createRefs()
         val (customLeftButtonsRef, customRightButtonsRef) = createRefs()
         val customButtonsPortraitRef = createRef()
@@ -445,6 +447,7 @@ fun PlayerControls(
         val activity = LocalActivity.current as PlayerActivity
         val aspect by viewModel.videoAspect.collectAsState()
         val currentZoom by viewModel.videoZoom.collectAsState()
+        val photonSpecialVideo by viewModel.photonSpecialVideo.collectAsState()
 
         val rawMediaTitle by MPVLib.propString["media-title"].collectAsState()
         val mediaTitle by remember(rawMediaTitle, activity) {
@@ -1862,6 +1865,25 @@ fun PlayerControls(
             onOpenPanel = onOpenPanel,
             viewModel = viewModel,
             activity = activity,
+          )
+        }
+
+        if (photonSpecialVideo.isSpecialVideo && controlsShown && !areControlsLocked) {
+          PhotonSpecialVideoZoomControl(
+            zoomRatio = photonSpecialVideo.zoomRatio,
+            activeLens = photonSpecialVideo.activeLens,
+            hasUltraWide = photonSpecialVideo.ultraWideTrackId != null,
+            onZoomChange = viewModel::setPhotonSpecialVideoZoom,
+            modifier = Modifier.constrainAs(photonSpecialZoom) {
+              start.linkTo(parent.start, 20.dp)
+              end.linkTo(parent.end, 20.dp)
+              if (isPortrait) {
+                bottom.linkTo(bottomRightControls.top, spacing.small)
+              } else {
+                bottom.linkTo(bottomLeftControls.top, spacing.small)
+              }
+              width = Dimension.fillToConstraints
+            },
           )
         }
 

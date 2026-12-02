@@ -1812,6 +1812,92 @@ class PlayerActivity :
     }
   }
 
+  /**
+   * Detects the embedded Photon lens map and maps its stream indexes to MPV
+   * video track IDs. Detection is limited to local and content URIs.
+   */
+  private fun detectPhotonSpecialVideo(loadGeneration: Long) {
+    lifecycleScope.launch {
+      val sourceUri = resolvePhotonSpecialVideoSourceUri() ?: return@launch
+      val lensMap = withContext(Dispatchers.IO) {
+        PhotonSpecialVideoDetector.detect(this@PlayerActivity, sourceUri)
+      } ?: return@launch
+      if (!isPlaybackLoadRequestCurrent(loadGeneration)) return@launch
+
+      var mpvVideoTracks: List<Pair<Int, Int>> = emptyList()
+      for (attempt in 0 until 20) {
+        val count = MPVLib.getPropertyInt("track-list/count") ?: 0
+        mpvVideoTracks = (0 until count).mapNotNull { index ->
+          val type = MPVLib.getPropertyString("track-list/$index/type")
+          if (type != "video") return@mapNotNull null
+          val id = MPVLib.getPropertyInt("track-list/$index/id") ?: return@mapNotNull null
+          val ffIndex = MPVLib.getPropertyInt("track-list/$index/ff-index") ?: -1
+          id to ffIndex
+        }
+        if (mpvVideoTracks.isNotEmpty()) break
+        delay(50)
+      }
+      if (!isPlaybackLoadRequestCurrent(loadGeneration) || mpvVideoTracks.isEmpty()) return@launch
+
+      // ff-index is the FFmpeg stream index used by MPV. The ordinal fallback
+      // handles demuxers which omit that optional property from track-list.
+      val idsByFfIndex = mpvVideoTracks
+        .filter { it.second >= 0 }
+        .associate { it.second to it.first }
+      val orderedMpvVideoIds = mpvVideoTracks
+        .filter { it.second >= 0 }
+        .sortedBy { it.second }
+        .map { it.first }
+        .ifEmpty { mpvVideoTracks.map { it.first } }
+
+      fun resolveTrackId(extractorTrackIndex: Int): Int? {
+        idsByFfIndex[extractorTrackIndex]?.let { return it }
+        val ordinal = lensMap.videoTrackIndices.indexOf(extractorTrackIndex)
+        return orderedMpvVideoIds.getOrNull(ordinal)
+      }
+
+      val mainTrackId = resolveTrackId(lensMap.main)
+      val ultraWideTrackId = resolveTrackId(lensMap.ultraWide)
+      val telephotoTrackId = lensMap.telephoto
+        .takeIf { it >= 0 }
+        ?.let(::resolveTrackId)
+
+      if (mainTrackId == null || ultraWideTrackId == null) {
+        Log.w(TAG, "Photon Special Video marker found, but MPV video tracks could not be mapped.")
+        return@launch
+      }
+      if (!isPlaybackLoadRequestCurrent(loadGeneration)) return@launch
+
+      viewModel.configurePhotonSpecialVideo(
+        mainTrackId = mainTrackId,
+        ultraWideTrackId = ultraWideTrackId,
+        telephotoTrackId = telephotoTrackId,
+      )
+      Log.i(
+        TAG,
+        "Photon Special Video detected: main=$mainTrackId, ultraWide=$ultraWideTrackId, telephoto=$telephotoTrackId",
+      )
+    }
+  }
+
+  private fun resolvePhotonSpecialVideoSourceUri(): Uri? {
+    val mpvPath = runCatching { MPVLib.getPropertyString("path") }.getOrNull().orEmpty()
+    if (mpvPath.isNotBlank()) {
+      val parsed = Uri.parse(mpvPath)
+      when (parsed.scheme?.lowercase()) {
+        "content", "file" -> return parsed
+      }
+      if (mpvPath.startsWith("/")) {
+        return Uri.fromFile(File(mpvPath))
+      }
+    }
+
+    // For SAF/content launches MPV may expose only an fd:// path. The original
+    // content URI remains readable by MediaExtractor and is the correct fallback.
+    return runCatching { intentHandler.extractUriFromIntent(intent) }.getOrNull()
+      ?.takeIf { it.scheme == "content" || it.scheme == "file" }
+  }
+
   // ==================== MPV Event Observers ====================
 
   /**
@@ -2019,6 +2105,9 @@ class PlayerActivity :
       return
     }
 
+    // A newly opened media item must not inherit the previous video's lens controls.
+    viewModel.clearPhotonSpecialVideo()
+
     // Extract fileName from intent only if not already set
     // This preserves fileName set in onNewIntent or onCreate
     if (fileName.isBlank()) {
@@ -2143,6 +2232,9 @@ class PlayerActivity :
 
       // Apply track selection logic (defaults only apply when no saved state)
       trackSelector.onFileLoaded(hasState)
+
+      // Photon Special Video is identified by its embedded lens-map data track.
+      detectPhotonSpecialVideo(loadGeneration)
 
 
 
