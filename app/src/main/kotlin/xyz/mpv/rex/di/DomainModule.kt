@@ -29,7 +29,22 @@ val domainModule = module {
     single { xyz.mpv.rex.jellyfin.api.JellyfinApi(get(), get(), get()) }
     single { xyz.mpv.rex.jellyfin.remote.JellyfinRemoteClient(get(), get(), get(), androidContext()) }
     single { xyz.mpv.rex.domain.ytdl.YtDlClient(androidContext(), get()) }
-    single { xyz.mpv.rex.feature.downloader.YouTubeExtractor(get(), get()) }
+    single { xyz.mpv.rex.feature.downloader.AndroidWebViewYouTubeBridge(androidContext()) }
+    single {
+        xyz.mpv.rex.feature.downloader.YouTubePlayerScriptEngine(
+            okHttpClient = get(),
+            json = get(),
+            jsEvaluator = get<xyz.mpv.rex.feature.downloader.AndroidWebViewYouTubeBridge>(),
+        )
+    }
+    single {
+        xyz.mpv.rex.feature.downloader.YouTubeExtractor(
+            okHttpClient = get(),
+            json = get(),
+            scriptEngine = get(),
+            poTokenProvider = get<xyz.mpv.rex.feature.downloader.AndroidWebViewYouTubeBridge>(),
+        )
+    }
     single { xyz.mpv.rex.feature.downloader.DownloadRepository(androidContext(), get()) }
 }
 

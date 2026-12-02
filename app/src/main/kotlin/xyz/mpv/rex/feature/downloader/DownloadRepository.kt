@@ -80,6 +80,16 @@ class DownloadRepository(
       status = DownloadStatus.QUEUED,
       userAgent = info.userAgent,
       playerClient = info.playerClient,
+      itag = option.itag,
+      audioItag = option.audioItag,
+      clientName = info.clientName,
+      clientVersion = info.clientVersion,
+      sendBrowserHeaders = info.sendBrowserHeaders,
+      visitorData = info.visitorData,
+      poTokenApplied = option.poTokenApplied || info.poTokenApplied,
+      hasSignatureCipher = option.hasSignatureCipher,
+      videoExpiresAtEpochSeconds = option.expiresAtEpochSeconds,
+      audioExpiresAtEpochSeconds = option.audioExpiresAtEpochSeconds,
     )
     cancelledIds.remove(task.id)
     _tasks.update { current ->
@@ -98,7 +108,6 @@ class DownloadRepository(
         if (task.id == taskId) {
           task.copy(
             status = DownloadStatus.QUEUED,
-            downloadedBytes = 0L,
             speedBytesPerSec = 0L,
             errorMessage = null,
           )
@@ -129,6 +138,7 @@ class DownloadRepository(
       persist(updated)
       updated
     }
+    cleanupTaskCache(taskId)
   }
 
   fun removeDownload(taskId: String) {
@@ -137,6 +147,13 @@ class DownloadRepository(
       val updated = current.filterNot { it.id == taskId }
       persist(updated)
       updated
+    }
+    cleanupTaskCache(taskId)
+  }
+
+  private fun cleanupTaskCache(taskId: String) {
+    runCatching {
+      File(context.cacheDir, "dl_$taskId").deleteRecursively()
     }
   }
 
