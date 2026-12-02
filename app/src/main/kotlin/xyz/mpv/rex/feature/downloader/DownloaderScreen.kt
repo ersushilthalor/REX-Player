@@ -132,6 +132,29 @@ object DownloaderScreen : Screen {
       }
     }
 
+    // Detect a copied YouTube URL as soon as the Downloader tab is opened.
+    // Only valid YouTube video/Shorts links are consumed; unrelated clipboard
+    // content is left untouched.
+    LaunchedEffect(context, vm) {
+      val copiedText = runCatching {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (clipboard?.hasPrimaryClip() == true) {
+          clipboard.primaryClip
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(context)
+            ?.toString()
+            ?.trim()
+        } else {
+          null
+        }
+      }.getOrNull()
+
+      if (!copiedText.isNullOrBlank()) {
+        vm.loadClipboardUrl(copiedText)
+      }
+    }
+
     val notificationLauncher = rememberLauncherForActivityResult(
       ActivityResultContracts.RequestPermission()
     ) { _ ->
