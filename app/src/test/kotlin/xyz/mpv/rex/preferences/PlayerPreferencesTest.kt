@@ -194,5 +194,26 @@ class PlayerPreferencesTest {
 
     assertEquals(3f, preferences.longPressSpeedForVideo("video_2").get(), 0.001f)
   }
+  @Test
+  fun playerSheetScreenshotOptions_areDefaultedCorrectly() {
+    val playerPreferences = PlayerPreferences(InMemoryPreferenceStore())
+    assertTrue(playerPreferences.bottomControlsBelowSeekbar.get())
+    assertFalse(playerPreferences.showControlsOnPlay.get())
+    assertEquals(4000, playerPreferences.playerTimeToDisappear.get())
+    assertEquals(
+      xyz.mpv.rex.ui.player.PlaybackControlsPosition.Bottom,
+      playerPreferences.playbackControlsPosition.get(),
+    )
+    assertTrue(playerPreferences.isAmbientEnabled.get())
+
+    val appearancePreferences = AppearancePreferences(InMemoryPreferenceStore())
+    assertTrue(appearancePreferences.hidePlayerButtonsBackground.get())
+    assertFalse(appearancePreferences.enableGlassPlayerControls.get())
+    assertFalse(appearancePreferences.enableGlassSeekbarBackground.get())
+    assertTrue(appearancePreferences.enableBounceAnimation.get())
+    assertFalse(appearancePreferences.matchPlayerControlsToTheme.get())
+    assertTrue(appearancePreferences.playerAlwaysDarkMode.get())
+  }
+
 }
 
