@@ -28,6 +28,7 @@ class YouTubeExtractor(
     private const val TAG = "YouTubeExtractor"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private val VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
+    private const val WATCH_PAGE_USER_AGENT = DEFAULT_YOUTUBE_USER_AGENT
   }
 
   private data class ClientProfile(
@@ -135,7 +136,7 @@ class YouTubeExtractor(
       try {
         val playerJson = fetchInnerTubePlayer(videoId, profile)
         if (playerJson != null) {
-          val parsed = parsePlayerResponse(videoId, urlOrId, playerJson)
+          val parsed = parsePlayerResponse(videoId, urlOrId, playerJson, profile.userAgent)
           if (parsed != null && parsed.formats.isNotEmpty()) {
             return@withContext Result.success(parsed)
           }
@@ -154,7 +155,7 @@ class YouTubeExtractor(
     try {
       val htmlPlayerJson = fetchWatchPagePlayerJson(videoId)
       if (htmlPlayerJson != null) {
-        val parsed = parsePlayerResponse(videoId, urlOrId, htmlPlayerJson)
+        val parsed = parsePlayerResponse(videoId, urlOrId, htmlPlayerJson, WATCH_PAGE_USER_AGENT)
         if (parsed != null && parsed.formats.isNotEmpty()) {
           return@withContext Result.success(parsed)
         }
@@ -211,10 +212,7 @@ class YouTubeExtractor(
   private fun fetchWatchPagePlayerJson(videoId: String): JsonObject? {
     val request = Request.Builder()
       .url("https://www.youtube.com/watch?v=$videoId&hl=en&bpctr=9999999999")
-      .header(
-        "User-Agent",
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-      )
+      .header("User-Agent", WATCH_PAGE_USER_AGENT)
       .build()
 
     okHttpClient.newCall(request).execute().use { response ->
@@ -264,6 +262,7 @@ class YouTubeExtractor(
     videoId: String,
     sourceUrl: String,
     root: JsonObject,
+    userAgent: String,
   ): ExtractedVideoInfo? {
     val playabilityStatus = root["playabilityStatus"]?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull
     val streamingData = root["streamingData"]?.jsonObject ?: return null
@@ -510,6 +509,7 @@ class YouTubeExtractor(
       durationSeconds = durationSec,
       thumbnailUrl = thumbnailUrl,
       formats = sortedOptions,
+      userAgent = userAgent,
     )
   }
 
