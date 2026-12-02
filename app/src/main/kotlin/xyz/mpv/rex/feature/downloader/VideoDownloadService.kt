@@ -47,6 +47,8 @@ class VideoDownloadService : Service() {
     private const val CHANNEL_ID = "rex_video_downloads"
     private const val NOTIFICATION_ID = 4201
     private const val COMPLETED_NOTIFICATION_BASE_ID = 4300
+    // Refresh at most once for each remaining YouTube player client.
+    private const val MAX_STREAM_REFRESH_ATTEMPTS = 4
     // Fallback for API 26-27, where MediaExtractor.sampleSize is unavailable.
     private const val FALLBACK_MUX_SAMPLE_BUFFER_BYTES = 4 * 1024 * 1024
   }
@@ -133,47 +135,57 @@ class VideoDownloadService : Service() {
         knownTotalBytes: Long,
         phaseLabel: String,
       ): Long {
-        val streamUrl = if (isAudioStream) task.audioUrl else task.videoUrl
-        if (streamUrl.isNullOrBlank()) {
-          throw IllegalStateException("The selected YouTube format is missing its ${if (isAudioStream) "audio" else "video"} stream URL.")
-        }
-        return try {
-          probeOrDownload(
-            task = task,
-            url = streamUrl,
-            targetFile = targetFile,
-            baseDownloaded = baseDownloaded,
-            knownTotalBytes = knownTotalBytes,
-            phaseLabel = phaseLabel,
-          )
-        } catch (e: HttpStatusException) {
-          if (e.statusCode !in setOf(401, 403, 410)) throw e
+        var refreshAttempts = 0
 
-          // YouTube media URLs are signed and expire. Refresh metadata and retry once,
-          // preserving the selected resolution/container instead of retrying a stale URL.
-          val refreshedTask = refreshTaskStreams(task)
-          task = refreshedTask
-          downloadRepository.updateTask(task.id, persistToDisk = true) { current ->
-            current.copy(
-              videoUrl = refreshedTask.videoUrl,
-              audioUrl = refreshedTask.audioUrl,
-              userAgent = refreshedTask.userAgent,
-              totalBytes = refreshedTask.totalBytes,
-              qualityLabel = refreshedTask.qualityLabel,
-              formatSubLabel = refreshedTask.formatSubLabel,
+        while (true) {
+          val activeTask = task
+          val streamUrl = if (isAudioStream) activeTask.audioUrl else activeTask.videoUrl
+          if (streamUrl.isNullOrBlank()) {
+            throw IllegalStateException("The selected YouTube format is missing its ${if (isAudioStream) "audio" else "video"} stream URL.")
+          }
+
+          try {
+            return probeOrDownload(
+              task = activeTask,
+              url = streamUrl,
+              targetFile = targetFile,
+              baseDownloaded = baseDownloaded,
+              knownTotalBytes = activeTask.totalBytes.takeIf { it > 0L } ?: knownTotalBytes,
+              phaseLabel = phaseLabel,
+            )
+          } catch (e: HttpStatusException) {
+            if (e.statusCode !in setOf(401, 403, 410)) throw e
+            if (refreshAttempts >= MAX_STREAM_REFRESH_ATTEMPTS) {
+              throw IllegalStateException(
+                "YouTube rejected this stream with HTTP ${e.statusCode} after trying alternate player clients. " +
+                  "This video may require a valid PO token or a signed-in YouTube session.",
+                e,
+              )
+            }
+
+            // A 403/410 commonly means the signed media URL or its client is no
+            // longer accepted. Exclude the previous client and fetch a new URL
+            // using another supported player profile before retrying.
+            val refreshedTask = refreshTaskStreams(activeTask)
+            task = refreshedTask
+            downloadRepository.updateTask(task.id, persistToDisk = true) { current ->
+              current.copy(
+                videoUrl = refreshedTask.videoUrl,
+                audioUrl = refreshedTask.audioUrl,
+                userAgent = refreshedTask.userAgent,
+                playerClient = refreshedTask.playerClient,
+                totalBytes = refreshedTask.totalBytes,
+                qualityLabel = refreshedTask.qualityLabel,
+                formatSubLabel = refreshedTask.formatSubLabel,
+              )
+            }
+            refreshAttempts++
+            Log.i(
+              TAG,
+              "Retrying ${if (isAudioStream) "audio" else "video"} stream with " +
+                "${refreshedTask.playerClient} after HTTP ${e.statusCode} for video ${activeTask.videoId}",
             )
           }
-          val retryUrl = (if (isAudioStream) refreshedTask.audioUrl else refreshedTask.videoUrl)
-            ?: throw IllegalStateException("YouTube did not return a refreshed stream URL.", e)
-          Log.i(TAG, "Refreshed YouTube stream after HTTP ${e.statusCode} for video ${task.videoId}")
-          probeOrDownload(
-            task = task,
-            url = retryUrl,
-            targetFile = targetFile,
-            baseDownloaded = baseDownloaded,
-            knownTotalBytes = refreshedTask.totalBytes,
-            phaseLabel = phaseLabel,
-          )
         }
       }
 
@@ -266,9 +278,16 @@ class VideoDownloadService : Service() {
   }
 
   private suspend fun refreshTaskStreams(task: DownloadTask): DownloadTask {
-    val info = youtubeExtractor.extract("https://www.youtube.com/watch?v=${task.videoId}").getOrElse { error ->
+    // Tasks saved by older app versions do not have a playerClient field.
+    // Those versions always tried ANDROID_VR first, so skip it on first retry.
+    val previousClient = task.playerClient.ifBlank { "ANDROID_VR" }
+    val info = youtubeExtractor.extract(
+      "https://www.youtube.com/watch?v=${task.videoId}",
+      excludedProfiles = setOf(previousClient),
+    ).getOrElse { error ->
       throw IllegalStateException(
-        "YouTube returned an expired/forbidden stream URL and refresh failed: ${error.localizedMessage ?: "unknown extraction error"}",
+        "YouTube rejected the previous stream (HTTP 403/410), and no alternate client returned a usable URL. " +
+          "The video may require a PO token or signed-in session: ${error.localizedMessage ?: "unknown extraction error"}",
         error,
       )
     }
@@ -279,7 +298,7 @@ class VideoDownloadService : Service() {
         it.containerExtension.equals(task.containerExtension, ignoreCase = true)
     }
     if (candidates.isEmpty()) {
-      throw IllegalStateException("YouTube no longer exposes the selected ${task.containerExtension} format.")
+      throw IllegalStateException("YouTube no longer exposes the selected ${task.containerExtension} format from ${info.playerClient}.")
     }
 
     val requestedHeight = Regex("""(\d{3,4})p""")
@@ -306,6 +325,7 @@ class VideoDownloadService : Service() {
       containerExtension = option.containerExtension,
       totalBytes = option.contentLengthBytes ?: task.totalBytes,
       userAgent = info.userAgent,
+      playerClient = info.playerClient,
     )
   }
 
