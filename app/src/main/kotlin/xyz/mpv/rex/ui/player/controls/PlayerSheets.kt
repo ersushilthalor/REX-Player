@@ -30,7 +30,6 @@ import xyz.mpv.rex.ui.player.controls.components.sheets.PlaylistSheet
 import xyz.mpv.rex.ui.player.controls.components.sheets.SubtitlesSheet
 import xyz.mpv.rex.ui.player.controls.components.sheets.OnlineSubtitleSearchSheet
 import xyz.mpv.rex.ui.player.controls.components.sheets.ClipExportSheet
-import xyz.mpv.rex.ui.player.controls.components.sheets.GeminiVideoSheet
 import xyz.mpv.rex.ui.player.controls.components.sheets.VideoQualitySheet
 import xyz.mpv.rex.utils.media.MediaInfoParser
 import dev.vivvvek.seeker.Segment
@@ -569,15 +568,6 @@ fun PlayerSheets(
       )
     }
 
-    Sheets.GeminiAssistant -> {
-      val mediaTitle by viewModel.mediaTitle.composeCollectAsState()
-      GeminiVideoSheet(
-        assistant = viewModel.geminiAssistant,
-        videoTitle = mediaTitle,
-        currentPositionSec = viewModel.pos ?: 0,
-        durationSec = viewModel.duration ?: 0,
-        onDismissRequest = onDismissRequest,
-      )
-    }
+
   }
 }
