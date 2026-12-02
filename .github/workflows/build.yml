@@ -50,27 +50,54 @@ jobs:
       - name: Build release APK
         run: ./gradlew --no-daemon clean assembleRelease --stacktrace
 
-      - name: Verify and package universal APK
+      - name: Sign and verify universal APK
+        if: github.event_name != 'pull_request'
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t APK_FILES < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print | sort)
+          : "${SIGNING_KEYSTORE:?Add SIGNING_KEYSTORE (base64-encoded JKS) to GitHub Actions secrets.}"
+          : "${SIGNING_KEY_ALIAS:?Add SIGNING_KEY_ALIAS to GitHub Actions secrets.}"
+          : "${SIGNING_STORE_PASSWORD:?Add SIGNING_STORE_PASSWORD to GitHub Actions secrets.}"
+          : "${KEY_PASSWORD:?Add KEY_PASSWORD to GitHub Actions secrets.}"
 
-          APK_COUNT="${#APK_FILES[@]}"
-          if [[ "$APK_COUNT" -ne 1 ]]; then
-            echo "::error::Expected exactly one universal APK because ABI splits are disabled; found $APK_COUNT."
+          mapfile -t APK_FILES < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print | sort)
+          if [[ "${#APK_FILES[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one universal release APK; found ${#APK_FILES[@]}."
             find app/build/outputs -type f -name '*.apk' -print || true
             exit 1
           fi
 
           mkdir -p dist
-          cp "${APK_FILES[0]}" "dist/REX-Player-universal-${GITHUB_SHA:0:7}-release-unsigned.apk"
-          ls -lh dist/
+          DEST="dist/REX-Player-universal-${GITHUB_SHA:0:7}-signed.apk"
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > release.keystore
+          trap 'rm -f release.keystore' EXIT
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::Android apksigner was not found."
+            exit 1
+          fi
 
-      - name: Upload universal APK
+          "$APKSIGNER" sign \
+            --ks release.keystore \
+            --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass "pass:$SIGNING_STORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --out "$DEST" \
+            "${APK_FILES[0]}"
+          "$APKSIGNER" verify --verbose --print-certs "$DEST"
+          sha256sum "$DEST"
+          ls -lh "$DEST"
+
+      - name: Upload signed universal APK
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: REX-Player-universal-release-unsigned-${{ github.sha }}
-          path: dist/REX-Player-universal-*-release-unsigned.apk
+          name: REX-Player-universal-release-signed-${{ github.sha }}
+          path: dist/REX-Player-universal-*-signed.apk
           if-no-files-found: error
           retention-days: 14
