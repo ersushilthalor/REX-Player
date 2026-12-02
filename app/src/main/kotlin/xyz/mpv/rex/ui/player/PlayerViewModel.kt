@@ -75,7 +75,6 @@ import xyz.mpv.rex.ui.player.controls.components.sheets.ChapterSheetItem
 import xyz.mpv.rex.ui.player.controls.components.sheets.activeChapterSheetItem
 import xyz.mpv.rex.ui.player.controls.components.sheets.mergeChapterSheetItems
 import xyz.mpv.rex.ui.player.controls.components.sheets.nextChapterSheetItem
-import xyz.mpv.rex.ui.player.ai.GeminiVideoAssistant
 import xyz.mpv.rex.ui.player.enhance.VideoEnhanceManager
 import xyz.mpv.rex.ui.player.enhance.VideoEnhancePreset
 
@@ -640,9 +639,6 @@ class PlayerViewModel(
 
   // Expose ambient mode state through the controller
   val isAmbientEnabled: StateFlow<Boolean> = ambientController.isAmbientEnabled
-
-  // Gemini multimodal video assistant (video description & Q&A)
-  val geminiAssistant = GeminiVideoAssistant(viewModelScope)
 
   // Live Video Enhance state
   private val _isVideoEnhanceEnabled = MutableStateFlow(decoderPreferences.enhanceEnabled.get())
