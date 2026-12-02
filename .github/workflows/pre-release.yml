@@ -21,7 +21,7 @@ jobs:
 
       - name: Prepare optional Firebase configuration
         env:
-          GOOGLE_SERVICES_JSON: \${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         shell: bash
         run: |
           if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
@@ -44,19 +44,19 @@ jobs:
         run: ./gradlew --no-daemon clean assemblePreview --stacktrace
 
       - name: Get tag name
-        run: echo "VERSION_TAG=\${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
+        run: echo "VERSION_TAG=${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
 
       - name: Package and optionally sign universal preview APK
         env:
-          SIGNING_KEYSTORE: \${{ secrets.SIGNING_KEYSTORE }}
-          SIGNING_KEY_ALIAS: \${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_STORE_PASSWORD: \${{ secrets.SIGNING_STORE_PASSWORD }}
-          KEY_PASSWORD: \${{ secrets.KEY_PASSWORD }}
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
           mapfile -t APK_FILES < <(find app/build/outputs/apk/preview -maxdepth 1 -type f -name '*.apk' -print | sort)
-          APK_COUNT="\${#APK_FILES[@]}"
+          APK_COUNT="${#APK_FILES[@]}"
           if [[ "$APK_COUNT" -ne 1 ]]; then
             echo "::error::Expected exactly one universal preview APK; found $APK_COUNT."
             find app/build/outputs -type f -name '*.apk' -print || true
@@ -64,7 +64,7 @@ jobs:
           fi
 
           mkdir -p preview
-          DEST="preview/REX-Player-preview-universal-\${VERSION_TAG}.apk"
+          DEST="preview/REX-Player-preview-universal-${VERSION_TAG}.apk"
           if [[ -n "$SIGNING_KEYSTORE" && -n "$SIGNING_KEY_ALIAS" && -n "$SIGNING_STORE_PASSWORD" && -n "$KEY_PASSWORD" ]]; then
             printf '%s' "$SIGNING_KEYSTORE" | base64 -d > release.keystore
             APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
@@ -78,12 +78,12 @@ jobs:
               --ks-pass "pass:$SIGNING_STORE_PASSWORD" \
               --key-pass "pass:$KEY_PASSWORD" \
               --out "$DEST" \
-              "\${APK_FILES[0]}"
+              "${APK_FILES[0]}"
             "$APKSIGNER" verify "$DEST"
             rm -f release.keystore
             echo "Signed preview APK created."
           else
-            cp "\${APK_FILES[0]}" "$DEST"
+            cp "${APK_FILES[0]}" "$DEST"
             echo "::warning::Signing secrets are incomplete; the preview APK is unsigned."
           fi
 
@@ -93,13 +93,13 @@ jobs:
       - name: Create GitHub pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: \${{ env.VERSION_TAG }}
-          name: REX Player \${{ env.VERSION_TAG }}
+          tag_name: ${{ env.VERSION_TAG }}
+          name: REX Player ${{ env.VERSION_TAG }}
           body: |
             ### Universal preview APK
-            SHA-256: \${{ env.APK_SHA256 }}
-          files: preview/REX-Player-preview-universal-\${{ env.VERSION_TAG }}.apk
+            SHA-256: ${{ env.APK_SHA256 }}
+          files: preview/REX-Player-preview-universal-${{ env.VERSION_TAG }}.apk
           draft: false
           prerelease: true
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

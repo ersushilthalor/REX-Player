@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: \${{ github.workflow }}-\${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Prepare optional Firebase configuration
         env:
-          GOOGLE_SERVICES_JSON: \${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         shell: bash
         run: |
           if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           mapfile -t APK_FILES < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print | sort)
 
-          APK_COUNT="\${#APK_FILES[@]}"
+          APK_COUNT="${#APK_FILES[@]}"
           if [[ "$APK_COUNT" -ne 1 ]]; then
             echo "::error::Expected exactly one universal APK because ABI splits are disabled; found $APK_COUNT."
             find app/build/outputs -type f -name '*.apk' -print || true
@@ -64,13 +64,13 @@ jobs:
           fi
 
           mkdir -p dist
-          cp "\${APK_FILES[0]}" "dist/REX-Player-universal-\${GITHUB_SHA:0:7}-release-unsigned.apk"
+          cp "${APK_FILES[0]}" "dist/REX-Player-universal-${GITHUB_SHA:0:7}-release-unsigned.apk"
           ls -lh dist/
 
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: REX-Player-universal-release-unsigned-\${{ github.sha }}
+          name: REX-Player-universal-release-unsigned-${{ github.sha }}
           path: dist/REX-Player-universal-*-release-unsigned.apk
           if-no-files-found: error
           retention-days: 14

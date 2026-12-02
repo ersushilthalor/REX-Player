@@ -30,7 +30,7 @@ android {
       useSupportLibrary = true
     }
 
-    buildConfigField("String", "GIT_SHA", "\"\${getCommitSha()}\"")
+    buildConfigField("String", "GIT_SHA", "\"${getCommitSha()}\"")
     buildConfigField("int", "GIT_COUNT", getCommitCount())
     // Enable update feature by default
     buildConfigField("boolean", "ENABLE_UPDATE_FEATURE", "true")
@@ -51,7 +51,7 @@ android {
 
   signingConfigs {
     create("debugConfig") {
-      storeFile = file("\${rootDir}/debug.keystore")
+      storeFile = file("${rootDir}/debug.keystore")
       storePassword = "android"
       keyAlias = "androiddebugkey"
       keyPassword = "android"
@@ -86,7 +86,7 @@ android {
       initWith(getByName("release"))
       signingConfig = null
       applicationIdSuffix = ".preview"
-      versionNameSuffix = "-\${getCommitCount()}"
+      versionNameSuffix = "-${getCommitCount()}"
       buildConfigField("boolean", "IS_PREVIEW", "true")
     }
 
@@ -106,7 +106,7 @@ android {
       isMinifyEnabled = false
       isShrinkResources = false
       applicationIdSuffix = ".perf"
-      versionNameSuffix = "-\${getCommitCount()}"
+      versionNameSuffix = "-${getCommitCount()}"
       matchingFallbacks += listOf("release")
       // AGP attaches lintVital<Variant> to every non-debuggable variant on the assumption
       // it might ship. This one never does, and the analyse task took 28 minutes cold.
@@ -117,7 +117,7 @@ android {
 
     named("debug") {
       signingConfig = signingConfigs.getByName("debugConfig")
-      versionNameSuffix = "-\${getCommitCount()}"
+      versionNameSuffix = "-${getCommitCount()}"
     }
   }
 

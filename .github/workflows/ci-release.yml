@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: \${{ github.workflow }}-\${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
 
       - name: Prepare optional Firebase configuration
         env:
-          GOOGLE_SERVICES_JSON: \${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         shell: bash
         run: |
           if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
@@ -47,15 +47,15 @@ jobs:
 
       - name: Package and optionally sign APK
         env:
-          SIGNING_KEYSTORE: \${{ secrets.SIGNING_KEYSTORE }}
-          SIGNING_KEY_ALIAS: \${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_STORE_PASSWORD: \${{ secrets.SIGNING_STORE_PASSWORD }}
-          KEY_PASSWORD: \${{ secrets.KEY_PASSWORD }}
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
           mapfile -t APK_FILES < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print | sort)
-          APK_COUNT="\${#APK_FILES[@]}"
+          APK_COUNT="${#APK_FILES[@]}"
           if [[ "$APK_COUNT" -ne 1 ]]; then
             echo "::error::Expected exactly one universal release APK; found $APK_COUNT."
             find app/build/outputs -type f -name '*.apk' -print || true
@@ -63,7 +63,7 @@ jobs:
           fi
 
           mkdir -p output
-          DEST="output/REX-Player-universal-\${GITHUB_SHA:0:7}.apk"
+          DEST="output/REX-Player-universal-${GITHUB_SHA:0:7}.apk"
 
           if [[ -n "$SIGNING_KEYSTORE" && -n "$SIGNING_KEY_ALIAS" && -n "$SIGNING_STORE_PASSWORD" && -n "$KEY_PASSWORD" ]]; then
             printf '%s' "$SIGNING_KEYSTORE" | base64 -d > release.keystore
@@ -78,12 +78,12 @@ jobs:
               --ks-pass "pass:$SIGNING_STORE_PASSWORD" \
               --key-pass "pass:$KEY_PASSWORD" \
               --out "$DEST" \
-              "\${APK_FILES[0]}"
+              "${APK_FILES[0]}"
             "$APKSIGNER" verify "$DEST"
             rm -f release.keystore
             echo "Signed universal APK created."
           else
-            cp "\${APK_FILES[0]}" "$DEST"
+            cp "${APK_FILES[0]}" "$DEST"
             echo "::warning::Signing secrets are incomplete; artifact is an unsigned release APK."
           fi
 
@@ -92,7 +92,7 @@ jobs:
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: REX-Player-universal-\${{ github.sha }}
+          name: REX-Player-universal-${{ github.sha }}
           path: output/REX-Player-universal-*.apk
           if-no-files-found: error
           retention-days: 30
