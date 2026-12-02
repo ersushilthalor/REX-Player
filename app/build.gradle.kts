@@ -9,12 +9,6 @@ plugins {
   alias(libs.plugins.room)
 }
 
-// Firebase is optional for local/CI builds. Apply the Google Services plugin only
-// when a real Firebase project configuration is present in app/google-services.json.
-if (file("google-services.json").isFile) {
-  apply(plugin = "com.google.gms.google-services")
-}
-
 android {
   namespace = "xyz.mpv.rex"
   compileSdk = 36
@@ -25,6 +19,11 @@ android {
     targetSdk = 36
     versionCode = 217
     versionName = "5.5.1"
+
+    // Package native code only for modern 64-bit ARM Android devices.
+    ndk {
+      abiFilters += "arm64-v8a"
+    }
 
     vectorDrawables {
       useSupportLibrary = true
@@ -253,11 +252,6 @@ dependencies {
   implementation(libs.lazycolumnscrollbar)
   implementation(libs.reorderable)
   implementation(libs.compose.markdown)
-
-  // Firebase AI Logic & App Check (runtime configuration is optional)
-  implementation(platform(libs.firebase.bom))
-  implementation(libs.firebase.appcheck.debug)
-  implementation(libs.firebase.appcheck.recaptcha)
 
   // Unit Testing
   testImplementation(libs.junit)
