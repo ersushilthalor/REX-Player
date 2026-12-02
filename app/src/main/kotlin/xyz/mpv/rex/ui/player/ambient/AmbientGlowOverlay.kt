@@ -122,7 +122,7 @@ fun AmbientGlowOverlay(
       1f
     }
     if (alphaFactor <= 0.01f) return@BoxWithConstraints
-    val glowAlpha = 0.55f * alphaFactor
+    val glowAlpha = 0.42f * alphaFactor
 
     Canvas(modifier = Modifier.fillMaxSize()) {
       // Left bar ambient glow (spans video height)
@@ -183,8 +183,10 @@ fun AmbientGlowOverlay(
 
       // Feather the actual video boundaries into the ambient light. This is drawn
       // after the outer glow so the picture has no abrupt, hard edge against the bars.
-      val edgeFeatherPx = 24.dp.toPx()
-      val edgeBlendAlpha = (0.18f * alphaFactor).coerceIn(0f, 0.18f)
+      val edgeFeatherPx = 48.dp.toPx()
+      // Match the ambient bar opacity exactly at the video boundary so there is no
+      // alpha step where the video and ambient layers meet.
+      val edgeBlendAlpha = glowAlpha
 
       // Left edge: ambient colour is strongest at the frame boundary and fades inward.
       if (videoLeft >= 0f && videoLeft < screenW &&
