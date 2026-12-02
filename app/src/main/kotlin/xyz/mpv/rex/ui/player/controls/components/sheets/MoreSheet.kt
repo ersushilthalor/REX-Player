@@ -29,7 +29,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Palette
@@ -608,28 +607,6 @@ fun ControlsTab(
               .padding(bottom = MaterialTheme.spacing.medium),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-          FilledTonalButton(
-              onClick = {
-                  onDismissRequest()
-                  onShowSheet(Sheets.GeminiAssistant)
-              },
-              modifier = Modifier
-                  .weight(1f)
-                  .testTag("more_quick_gemini_button"),
-          ) {
-              Icon(
-                  imageVector = Icons.Default.AutoAwesome,
-                  contentDescription = null,
-                  modifier = Modifier.size(18.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                  text = stringResource(R.string.btn_label_gemini_ai),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-              )
-          }
-
           FilledTonalButton(
               onClick = {
                   onDismissRequest()
