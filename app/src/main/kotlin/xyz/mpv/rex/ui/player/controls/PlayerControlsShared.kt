@@ -1424,45 +1424,8 @@ fun RenderPlayerButton(
     }
 
     PlayerButton.GEMINI_AI -> {
-      if (isMoreSheet) {
-        Surface(
-          shape = itemShape,
-          color = surfaceColor,
-          contentColor = contentColor,
-          border = borderColor,
-          modifier = Modifier
-            .height(buttonSize)
-            .clip(itemShape)
-            .testTag("more_sheet_gemini_ai")
-            .clickable { onOpenSheet(Sheets.GeminiAssistant) },
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller),
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.AutoAwesome,
-              contentDescription = null,
-              modifier = Modifier.size(22.dp),
-            )
-            Text(
-              text = stringResource(R.string.btn_label_gemini_ai),
-              style = MaterialTheme.typography.bodyMedium,
-              maxLines = 1,
-            )
-          }
-        }
-      } else {
-        ControlsButton(
-          icon = Icons.Outlined.AutoAwesome,
-          title = stringResource(R.string.btn_label_gemini_ai),
-          onClick = { onOpenSheet(Sheets.GeminiAssistant) },
-          modifier = Modifier
-            .size(buttonSize)
-            .testTag("player_button_gemini_ai"),
-        )
-      }
+      // Kept as a compatibility enum value for previously saved control layouts.
+      // The Gemini video assistant feature has been removed.
     }
 
     PlayerButton.VIDEO_ENHANCE -> {
