@@ -280,7 +280,7 @@ class VideoDownloadService : Service() {
       throw IllegalStateException("YouTube no longer exposes the selected ${task.containerExtension} format.")
     }
 
-    val requestedHeight = Regex("""(\\d{3,4})p""")
+    val requestedHeight = Regex("""(\d{3,4})p""")
       .find(task.qualityLabel)
       ?.groupValues
       ?.getOrNull(1)
