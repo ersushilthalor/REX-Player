@@ -35,15 +35,73 @@ class YouTubeExtractor(
     val name: String,
     val clientName: String,
     val clientVersion: String,
+    val clientId: Int,
     val userAgent: String,
     val extraClientFields: Map<String, Any> = emptyMap(),
   )
 
+  // Prefer clients that current yt-dlp uses for unauthenticated extraction.
+  // Android/Android VR/iOS are retained only as secondary fallbacks because
+  // YouTube increasingly enforces GVS PO tokens for those clients.
   private val clientProfiles = listOf(
+    ClientProfile(
+      name = "TV_SAMSUNG",
+      clientName = "TVHTML5",
+      clientVersion = "5.20260707",
+      clientId = 7,
+      userAgent = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+      extraClientFields = mapOf(
+        "deviceMake" to "Samsung",
+        "deviceModel" to "UKS9800",
+        "osName" to "Tizen",
+        "osVersion" to "2.4.0",
+      ),
+    ),
+    ClientProfile(
+      name = "VISIONOS",
+      clientName = "VISIONOS",
+      clientVersion = "1.02",
+      clientId = 101,
+      userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+      extraClientFields = mapOf(
+        "deviceMake" to "Apple",
+        "deviceModel" to "RealityDevice17,1",
+        "osName" to "visionOS",
+        "osVersion" to "26.5.23O471",
+      ),
+    ),
+    ClientProfile(
+      name = "ANDROID",
+      clientName = "ANDROID",
+      clientVersion = "21.26.364",
+      clientId = 3,
+      userAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
+      extraClientFields = mapOf(
+        "androidSdkVersion" to 30,
+        "osName" to "Android",
+        "osVersion" to "11",
+      ),
+    ),
+    ClientProfile(
+      name = "IOS",
+      clientName = "IOS",
+      clientVersion = "21.26.4",
+      clientId = 5,
+      userAgent = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      extraClientFields = mapOf(
+        "deviceMake" to "Apple",
+        "deviceModel" to "iPhone16,2",
+        "osName" to "iPhone",
+        "osVersion" to "18.3.2.22D82",
+      ),
+    ),
+    // Last-resort legacy client: it has been associated with intermittent
+    // HTTP 403 responses and must never be the first extraction attempt.
     ClientProfile(
       name = "ANDROID_VR",
       clientName = "ANDROID_VR",
       clientVersion = "1.60.19",
+      clientId = 28,
       userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
       extraClientFields = mapOf(
         "deviceMake" to "Oculus",
@@ -51,29 +109,6 @@ class YouTubeExtractor(
         "androidSdkVersion" to 32,
         "osName" to "Android",
         "osVersion" to "12L",
-      ),
-    ),
-    ClientProfile(
-      name = "ANDROID",
-      clientName = "ANDROID",
-      clientVersion = "20.10.38",
-      userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-      extraClientFields = mapOf(
-        "androidSdkVersion" to 34,
-        "osName" to "Android",
-        "osVersion" to "14",
-      ),
-    ),
-    ClientProfile(
-      name = "IOS",
-      clientName = "IOS",
-      clientVersion = "20.10.4",
-      userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-      extraClientFields = mapOf(
-        "deviceMake" to "Apple",
-        "deviceModel" to "iPhone16,2",
-        "osName" to "iPhone",
-        "osVersion" to "18.3.2.22D82",
       ),
     ),
   )
@@ -126,17 +161,21 @@ class YouTubeExtractor(
     }
   }
 
-  suspend fun extract(urlOrId: String): Result<ExtractedVideoInfo> = withContext(Dispatchers.IO) {
+  suspend fun extract(
+    urlOrId: String,
+    excludedProfiles: Set<String> = emptySet(),
+  ): Result<ExtractedVideoInfo> = withContext(Dispatchers.IO) {
     val videoId = extractVideoId(urlOrId)
       ?: return@withContext Result.failure(IllegalArgumentException("Please enter a valid YouTube video or Shorts link."))
 
     var lastError: String? = null
 
-    for (profile in clientProfiles) {
+    for (profile in clientProfiles.filterNot { it.name in excludedProfiles }) {
       try {
         val playerJson = fetchInnerTubePlayer(videoId, profile)
         if (playerJson != null) {
           val parsed = parsePlayerResponse(videoId, urlOrId, playerJson, profile.userAgent)
+            ?.copy(playerClient = profile.name)
           if (parsed != null && parsed.formats.isNotEmpty()) {
             return@withContext Result.success(parsed)
           }
@@ -151,27 +190,35 @@ class YouTubeExtractor(
       }
     }
 
-    // Fallback to watch page HTML ytInitialPlayerResponse
-    try {
-      val htmlPlayerJson = fetchWatchPagePlayerJson(videoId)
-      if (htmlPlayerJson != null) {
-        val parsed = parsePlayerResponse(videoId, urlOrId, htmlPlayerJson, WATCH_PAGE_USER_AGENT)
-        if (parsed != null && parsed.formats.isNotEmpty()) {
-          return@withContext Result.success(parsed)
+    // Only use the generic watch-page client for a fresh extraction. A download
+    // retry must rotate to a different Innertube client, not recycle the same URL.
+    if (excludedProfiles.isEmpty()) {
+      try {
+        val htmlPlayerJson = fetchWatchPagePlayerJson(videoId)
+        if (htmlPlayerJson != null) {
+          val parsed = parsePlayerResponse(videoId, urlOrId, htmlPlayerJson, WATCH_PAGE_USER_AGENT)
+            ?.copy(playerClient = "WATCH_PAGE")
+          if (parsed != null && parsed.formats.isNotEmpty()) {
+            return@withContext Result.success(parsed)
+          }
+          val reason = htmlPlayerJson["playabilityStatus"]?.jsonObject?.get("reason")?.jsonPrimitive?.contentOrNull
+          if (!reason.isNullOrBlank()) {
+            lastError = reason
+          }
         }
-        val reason = htmlPlayerJson["playabilityStatus"]?.jsonObject?.get("reason")?.jsonPrimitive?.contentOrNull
-        if (!reason.isNullOrBlank()) {
-          lastError = reason
-        }
+      } catch (e: Exception) {
+        Log.w(TAG, "HTML fallback extraction failed", e)
+        lastError = lastError ?: e.localizedMessage
       }
-    } catch (e: Exception) {
-      Log.w(TAG, "HTML fallback extraction failed", e)
-      lastError = lastError ?: e.localizedMessage
     }
 
     Result.failure(
       IllegalStateException(
-        lastError ?: "Unable to fetch downloadable streams for this YouTube video."
+        lastError ?: if (excludedProfiles.isNotEmpty()) {
+          "YouTube did not provide a downloadable stream from the remaining player clients. The video may require a signed-in session or a PO token."
+        } else {
+          "Unable to fetch downloadable streams for this YouTube video."
+        }
       )
     )
   }
@@ -180,6 +227,7 @@ class YouTubeExtractor(
     val clientObj = JSONObject().apply {
       put("clientName", profile.clientName)
       put("clientVersion", profile.clientVersion)
+      put("userAgent", profile.userAgent)
       put("hl", "en")
       put("gl", "US")
       profile.extraClientFields.forEach { (k, v) -> put(k, v) }
@@ -194,6 +242,8 @@ class YouTubeExtractor(
     val request = Request.Builder()
       .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
       .header("User-Agent", profile.userAgent)
+      .header("X-YouTube-Client-Name", profile.clientId.toString())
+      .header("X-YouTube-Client-Version", profile.clientVersion)
       .header("Content-Type", "application/json")
       .header("Origin", "https://www.youtube.com")
       .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
