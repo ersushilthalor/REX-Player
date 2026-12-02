@@ -1207,7 +1207,8 @@ class PlayerActivity :
       isEligibleProvider = {
         (viewModel.videoAspect.value == VideoAspect.Fit || viewModel.currentAspectRatio.value > 0.0) &&
           viewModel.getVideoOutAspect() != null
-      }
+      },
+      videoAspectProvider = { viewModel.getVideoOutAspect() }
     )
 
     binding.controls.setContent {

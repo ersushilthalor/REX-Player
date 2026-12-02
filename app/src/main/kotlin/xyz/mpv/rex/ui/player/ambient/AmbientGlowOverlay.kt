@@ -13,7 +13,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import kotlin.math.pow
 import xyz.mpv.rex.ui.player.PlayerViewModel
 import xyz.mpv.rex.ui.player.VideoAspect
@@ -28,11 +27,7 @@ fun AmbientGlowOverlay(
 
   val aspectMode by viewModel.videoAspect.collectAsState()
   val customAspect by viewModel.currentAspectRatio.collectAsState()
-
-  // Ambient glow is designed for letterbox/pillarbox margins in Fit mode or custom aspect ratio
-  if (aspectMode != VideoAspect.Fit && customAspect <= 0.0) {
-    return
-  }
+  if (aspectMode != VideoAspect.Fit && customAspect <= 0.0) return
 
   val zoom by viewModel.videoZoom.collectAsState()
   val panX by viewModel.videoPanX.collectAsState()
@@ -40,27 +35,26 @@ fun AmbientGlowOverlay(
   val advancedZoom by viewModel.advancedZoomEnabled.collectAsState()
   val scaleXState by viewModel.videoScaleX.collectAsState()
   val scaleYState by viewModel.videoScaleY.collectAsState()
-
   val ambientColors by viewModel.ambientController.ambientColors.collectAsState()
 
   val animLeft by animateColorAsState(
     targetValue = ambientColors.left,
-    animationSpec = tween(400),
+    animationSpec = tween(360),
     label = "ambient_left"
   )
   val animRight by animateColorAsState(
     targetValue = ambientColors.right,
-    animationSpec = tween(400),
+    animationSpec = tween(360),
     label = "ambient_right"
   )
   val animTop by animateColorAsState(
     targetValue = ambientColors.top,
-    animationSpec = tween(400),
+    animationSpec = tween(360),
     label = "ambient_top"
   )
   val animBottom by animateColorAsState(
     targetValue = ambientColors.bottom,
-    animationSpec = tween(400),
+    animationSpec = tween(360),
     label = "ambient_bottom"
   )
 
@@ -69,17 +63,15 @@ fun AmbientGlowOverlay(
     val screenH = constraints.maxHeight.toFloat()
     if (screenW <= 0f || screenH <= 0f) return@BoxWithConstraints
 
-    val rawVidAr = if (customAspect > 0.0) {
+    val rawVideoAspect = if (customAspect > 0.0) {
       customAspect
     } else {
       viewModel.getVideoOutAspect() ?: (16.0 / 9.0)
     }
-    val vidAr = rawVidAr.toFloat().coerceAtLeast(0.01f)
-    val screenAr = screenW / screenH
-
-    // Unzoomed base video size (Fit mode geometry)
-    val baseW = if (screenAr > vidAr) screenH * vidAr else screenW
-    val baseH = if (screenAr > vidAr) screenH else screenW / vidAr
+    val videoAspect = rawVideoAspect.toFloat().coerceAtLeast(0.01f)
+    val screenAspect = screenW / screenH
+    val baseW = if (screenAspect > videoAspect) screenH * videoAspect else screenW
+    val baseH = if (screenAspect > videoAspect) screenH else screenW / videoAspect
 
     val (scaleX, scaleY) = if (advancedZoom) {
       scaleXState.coerceAtLeast(0.01f) to scaleYState.coerceAtLeast(0.01f)
@@ -90,174 +82,97 @@ fun AmbientGlowOverlay(
 
     val renderedW = baseW * scaleX
     val renderedH = baseH * scaleY
+    val centerX = screenW / 2f + panX * renderedW
+    val centerY = screenH / 2f + panY * renderedH
+    val videoLeft = centerX - renderedW / 2f
+    val videoRight = centerX + renderedW / 2f
+    val videoTop = centerY - renderedH / 2f
+    val videoBottom = centerY + renderedH / 2f
 
-    // In mpv, video-pan-x / y shifts relative to the scaled video size
-    val centerX = (screenW / 2f) + (panX * renderedW)
-    val centerY = (screenH / 2f) + (panY * renderedH)
+    // The overlay is strictly confined to the unused screen margins.
+    // No feather, tint, or glow is drawn over even one video pixel.
+    val leftMargin = videoLeft.coerceIn(0f, screenW)
+    val rightMarginStart = videoRight.coerceIn(0f, screenW)
+    val topMargin = videoTop.coerceIn(0f, screenH)
+    val bottomMarginStart = videoBottom.coerceIn(0f, screenH)
 
-    val videoLeft = centerX - (renderedW / 2f)
-    val videoRight = centerX + (renderedW / 2f)
-    val videoTop = centerY - (renderedH / 2f)
-    val videoBottom = centerY + (renderedH / 2f)
-
-    // Clamped margin boundaries
-    val leftBarWidth = videoLeft.coerceIn(0f, screenW)
-    val rightBarStart = videoRight.coerceIn(0f, screenW)
-    val topBarHeight = videoTop.coerceIn(0f, screenH)
-    val bottomBarStart = videoBottom.coerceIn(0f, screenH)
-
-    // Active video span clamped to screen bounds (prevents perpendicular strips from crossing into corners)
-    val videoSpanXStart = videoLeft.coerceIn(0f, screenW)
-    val videoSpanXEnd = videoRight.coerceIn(0f, screenW)
-    val videoSpanWidth = (videoSpanXEnd - videoSpanXStart).coerceAtLeast(0f)
-
-    val videoSpanYStart = videoTop.coerceIn(0f, screenH)
-    val videoSpanYEnd = videoBottom.coerceIn(0f, screenH)
-    val videoSpanHeight = (videoSpanYEnd - videoSpanYStart).coerceAtLeast(0f)
-
-    // Smoothly fade out ambient glow if zoomed out below 0
     val alphaFactor = if (zoom < 0f) {
       ((zoom + 0.2f) / 0.2f).coerceIn(0f, 1f)
     } else {
       1f
     }
     if (alphaFactor <= 0.01f) return@BoxWithConstraints
-    val glowAlpha = 0.42f * alphaFactor
+
+    val glowAlpha = 0.74f * alphaFactor
 
     Canvas(modifier = Modifier.fillMaxSize()) {
-      // Left bar ambient glow (spans video height)
-      if (leftBarWidth > 1f && videoSpanHeight > 1f && animLeft != Color.Transparent) {
-        val leftBrush = Brush.horizontalGradient(
-          colors = listOf(Color.Transparent, animLeft.copy(alpha = glowAlpha)),
-          startX = 0f,
-          endX = leftBarWidth
-        )
+      if (leftMargin > 1f && animLeft != Color.Transparent) {
+        val glow = animLeft.copy(alpha = glowAlpha)
         drawRect(
-          brush = leftBrush,
-          topLeft = Offset(0f, videoSpanYStart),
-          size = Size(leftBarWidth, videoSpanHeight)
+          brush = Brush.horizontalGradient(
+            colorStops = arrayOf(
+              0f to glow.copy(alpha = 0f),
+              0.68f to glow,
+              1f to glow.copy(alpha = 0f)
+            ),
+            startX = 0f,
+            endX = leftMargin
+          ),
+          topLeft = Offset(0f, 0f),
+          size = Size(leftMargin, screenH)
         )
       }
 
-      // Right bar ambient glow (spans video height)
-      if (rightBarStart < screenW - 1f && videoSpanHeight > 1f && animRight != Color.Transparent) {
-        val rightBrush = Brush.horizontalGradient(
-          colors = listOf(animRight.copy(alpha = glowAlpha), Color.Transparent),
-          startX = rightBarStart,
-          endX = screenW
-        )
+      if (rightMarginStart < screenW - 1f && animRight != Color.Transparent) {
+        val glow = animRight.copy(alpha = glowAlpha)
         drawRect(
-          brush = rightBrush,
-          topLeft = Offset(rightBarStart, videoSpanYStart),
-          size = Size(screenW - rightBarStart, videoSpanHeight)
+          brush = Brush.horizontalGradient(
+            colorStops = arrayOf(
+              0f to glow.copy(alpha = 0f),
+              0.32f to glow,
+              1f to glow.copy(alpha = 0f)
+            ),
+            startX = rightMarginStart,
+            endX = screenW
+          ),
+          topLeft = Offset(rightMarginStart, 0f),
+          size = Size(screenW - rightMarginStart, screenH)
         )
       }
 
-      // Top bar ambient glow (spans video width)
-      if (topBarHeight > 1f && videoSpanWidth > 1f && animTop != Color.Transparent) {
-        val topBrush = Brush.verticalGradient(
-          colors = listOf(Color.Transparent, animTop.copy(alpha = glowAlpha)),
-          startY = 0f,
-          endY = topBarHeight
-        )
+      // Full-width top/bottom bands also softly blend the four outside corners.
+      if (topMargin > 1f && animTop != Color.Transparent) {
+        val glow = animTop.copy(alpha = glowAlpha)
         drawRect(
-          brush = topBrush,
-          topLeft = Offset(videoSpanXStart, 0f),
-          size = Size(videoSpanWidth, topBarHeight)
+          brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+              0f to glow.copy(alpha = 0f),
+              0.68f to glow,
+              1f to glow.copy(alpha = 0f)
+            ),
+            startY = 0f,
+            endY = topMargin
+          ),
+          topLeft = Offset(0f, 0f),
+          size = Size(screenW, topMargin)
         )
       }
 
-      // Bottom bar ambient glow (spans video width)
-      if (bottomBarStart < screenH - 1f && videoSpanWidth > 1f && animBottom != Color.Transparent) {
-        val bottomBrush = Brush.verticalGradient(
-          colors = listOf(animBottom.copy(alpha = glowAlpha), Color.Transparent),
-          startY = bottomBarStart,
-          endY = screenH
-        )
+      if (bottomMarginStart < screenH - 1f && animBottom != Color.Transparent) {
+        val glow = animBottom.copy(alpha = glowAlpha)
         drawRect(
-          brush = bottomBrush,
-          topLeft = Offset(videoSpanXStart, bottomBarStart),
-          size = Size(videoSpanWidth, screenH - bottomBarStart)
+          brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+              0f to glow.copy(alpha = 0f),
+              0.32f to glow,
+              1f to glow.copy(alpha = 0f)
+            ),
+            startY = bottomMarginStart,
+            endY = screenH
+          ),
+          topLeft = Offset(0f, bottomMarginStart),
+          size = Size(screenW, screenH - bottomMarginStart)
         )
-      }
-
-      // Feather the actual video boundaries into the ambient light. This is drawn
-      // after the outer glow so the picture has no abrupt, hard edge against the bars.
-      val edgeFeatherPx = 48.dp.toPx()
-      // Match the ambient bar opacity exactly at the video boundary so there is no
-      // alpha step where the video and ambient layers meet.
-      val edgeBlendAlpha = glowAlpha
-
-      // Left edge: ambient colour is strongest at the frame boundary and fades inward.
-      if (videoLeft >= 0f && videoLeft < screenW &&
-        videoSpanHeight > 1f && animLeft != Color.Transparent
-      ) {
-        val featherEnd = minOf(videoLeft + edgeFeatherPx, videoRight, screenW)
-        if (featherEnd - videoLeft > 1f) {
-          drawRect(
-            brush = Brush.horizontalGradient(
-              colors = listOf(animLeft.copy(alpha = edgeBlendAlpha), Color.Transparent),
-              startX = videoLeft,
-              endX = featherEnd
-            ),
-            topLeft = Offset(videoLeft, videoSpanYStart),
-            size = Size(featherEnd - videoLeft, videoSpanHeight)
-          )
-        }
-      }
-
-      // Right edge: mirror the left-edge feather.
-      if (videoRight > 0f && videoRight <= screenW &&
-        videoSpanHeight > 1f && animRight != Color.Transparent
-      ) {
-        val featherStart = maxOf(videoRight - edgeFeatherPx, videoLeft, 0f)
-        if (videoRight - featherStart > 1f) {
-          drawRect(
-            brush = Brush.horizontalGradient(
-              colors = listOf(Color.Transparent, animRight.copy(alpha = edgeBlendAlpha)),
-              startX = featherStart,
-              endX = videoRight
-            ),
-            topLeft = Offset(featherStart, videoSpanYStart),
-            size = Size(videoRight - featherStart, videoSpanHeight)
-          )
-        }
-      }
-
-      // Top edge: fade the sampled top ambient colour into the picture.
-      if (videoTop >= 0f && videoTop < screenH &&
-        videoSpanWidth > 1f && animTop != Color.Transparent
-      ) {
-        val featherEnd = minOf(videoTop + edgeFeatherPx, videoBottom, screenH)
-        if (featherEnd - videoTop > 1f) {
-          drawRect(
-            brush = Brush.verticalGradient(
-              colors = listOf(animTop.copy(alpha = edgeBlendAlpha), Color.Transparent),
-              startY = videoTop,
-              endY = featherEnd
-            ),
-            topLeft = Offset(videoSpanXStart, videoTop),
-            size = Size(videoSpanWidth, featherEnd - videoTop)
-          )
-        }
-      }
-
-      // Bottom edge: mirror the top-edge feather.
-      if (videoBottom > 0f && videoBottom <= screenH &&
-        videoSpanWidth > 1f && animBottom != Color.Transparent
-      ) {
-        val featherStart = maxOf(videoBottom - edgeFeatherPx, videoTop, 0f)
-        if (videoBottom - featherStart > 1f) {
-          drawRect(
-            brush = Brush.verticalGradient(
-              colors = listOf(Color.Transparent, animBottom.copy(alpha = edgeBlendAlpha)),
-              startY = featherStart,
-              endY = videoBottom
-            ),
-            topLeft = Offset(videoSpanXStart, featherStart),
-            size = Size(videoSpanWidth, videoBottom - featherStart)
-          )
-        }
       }
     }
   }

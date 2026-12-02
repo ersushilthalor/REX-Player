@@ -15,10 +15,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import xyz.mpv.rex.preferences.PlayerPreferences
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
- * Controller for capturing ambient lighting from the video surface using Android's PixelCopy.
- * Decouples ambient glow entirely from mpv video scaling and shaders.
+ * Samples the actual picture edges and drives ambient light drawn only in the
+ * letterbox/pillarbox area. The video surface itself is never modified.
  */
 class AmbientController(
   private val playerPreferences: PlayerPreferences,
@@ -27,8 +29,8 @@ class AmbientController(
 ) {
   companion object {
     private const val CAPTURE_INTERVAL_MS = 250L
-    private const val BITMAP_WIDTH = 32
-    private const val BITMAP_HEIGHT = 18
+    private const val BITMAP_WIDTH = 48
+    private const val BITMAP_HEIGHT = 27
   }
 
   private val _isAmbientEnabled = MutableStateFlow(playerPreferences.isAmbientEnabled.get())
@@ -37,73 +39,141 @@ class AmbientController(
   private val _ambientColors = MutableStateFlow(AmbientColors())
   val ambientColors: StateFlow<AmbientColors> = _ambientColors.asStateFlow()
 
-  private val captureBitmap = Bitmap.createBitmap(BITMAP_WIDTH, BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
+  private val captureBitmap =
+    Bitmap.createBitmap(BITMAP_WIDTH, BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
   private val handler = Handler(Looper.getMainLooper())
   private var captureJob: Job? = null
+  private var capturePending = false
+  private var captureGeneration = 0
 
   fun toggleAmbientMode() {
     val newState = !_isAmbientEnabled.value
     _isAmbientEnabled.value = newState
     playerPreferences.isAmbientEnabled.set(newState)
-    if (!newState) {
-      _ambientColors.value = AmbientColors()
-    }
+    if (!newState) _ambientColors.value = AmbientColors()
     onShowText(newState)
   }
 
   fun startCapture(
     surfaceViewProvider: () -> SurfaceView?,
     isPlayingProvider: () -> Boolean,
-    isEligibleProvider: () -> Boolean
+    isEligibleProvider: () -> Boolean,
+    videoAspectProvider: () -> Double?
   ) {
     captureJob?.cancel()
+    val generation = ++captureGeneration
+    capturePending = false
+
     captureJob = scope.launch {
       while (isActive) {
         delay(CAPTURE_INTERVAL_MS)
-        if (!_isAmbientEnabled.value || !isEligibleProvider() || !isPlayingProvider()) {
-          continue
-        }
+        if (!_isAmbientEnabled.value ||
+          !isEligibleProvider() ||
+          !isPlayingProvider() ||
+          capturePending
+        ) continue
+
         val surfaceView = surfaceViewProvider() ?: continue
         if (!surfaceView.holder.surface.isValid) continue
 
-        runCatching {
+        capturePending = true
+        try {
           PixelCopy.request(
             surfaceView,
             captureBitmap,
             { copyResult ->
-              if (copyResult == PixelCopy.SUCCESS) {
-                processBitmapColors(captureBitmap)
+              if (generation == captureGeneration) {
+                capturePending = false
+                if (copyResult == PixelCopy.SUCCESS &&
+                  _isAmbientEnabled.value &&
+                  isEligibleProvider() &&
+                  isPlayingProvider()
+                ) {
+                  processBitmapColors(captureBitmap, videoAspectProvider())
+                }
               }
             },
             handler
           )
+        } catch (_: Exception) {
+          if (generation == captureGeneration) capturePending = false
         }
       }
     }
   }
 
   fun stopCapture() {
+    captureGeneration++
+    capturePending = false
     captureJob?.cancel()
     captureJob = null
     _ambientColors.value = AmbientColors()
   }
 
-  private fun processBitmapColors(bitmap: Bitmap) {
-    val w = bitmap.width
-    val h = bitmap.height
-    if (w <= 0 || h <= 0) return
+  /**
+   * Finds the fitted picture rectangle inside the captured SurfaceView and
+   * samples narrow bands along its four real edges, not broad image quadrants.
+   */
+  private fun processBitmapColors(bitmap: Bitmap, videoAspect: Double?) {
+    val width = bitmap.width
+    val height = bitmap.height
+    if (width <= 0 || height <= 0) return
 
-    val pixels = IntArray(w * h)
-    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    val canvasAspect = width.toFloat() / height.toFloat()
+    val aspect = videoAspect
+      ?.takeIf { it.isFinite() && it > 0.0 }
+      ?.toFloat()
+      ?: canvasAspect
 
-    // Left vertical strip (columns 0..w/4)
-    val leftColor = averageColor(pixels, w, h, 0, w / 4, 0, h)
-    // Right vertical strip (columns 3*w/4..w)
-    val rightColor = averageColor(pixels, w, h, (3 * w) / 4, w, 0, h)
-    // Top horizontal strip (rows 0..h/4)
-    val topColor = averageColor(pixels, w, h, 0, w, 0, h / 4)
-    // Bottom horizontal strip (rows 3*h/4..h)
-    val bottomColor = averageColor(pixels, w, h, 0, w, (3 * h) / 4, h)
+    var contentLeft = 0
+    var contentTop = 0
+    var contentWidth = width
+    var contentHeight = height
+
+    if (aspect < canvasAspect) {
+      contentWidth = (height * aspect).roundToInt().coerceIn(1, width)
+      contentLeft = (width - contentWidth) / 2
+    } else if (aspect > canvasAspect) {
+      contentHeight = (width / aspect).roundToInt().coerceIn(1, height)
+      contentTop = (height - contentHeight) / 2
+    }
+
+    val contentRight = contentLeft + contentWidth
+    val contentBottom = contentTop + contentHeight
+    val verticalBand = max(1, (contentWidth * 0.16f).roundToInt()).coerceAtMost(contentWidth)
+    val horizontalBand = max(1, (contentHeight * 0.18f).roundToInt()).coerceAtMost(contentHeight)
+    val horizontalInset = minOf(
+      (contentWidth * 0.08f).roundToInt(),
+      (contentWidth - 1).coerceAtLeast(0) / 2
+    )
+    val verticalInset = minOf(
+      (contentHeight * 0.08f).roundToInt(),
+      (contentHeight - 1).coerceAtLeast(0) / 2
+    )
+
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+
+    val leftColor = averageColor(
+      pixels, width, height,
+      contentLeft, contentLeft + verticalBand,
+      contentTop + verticalInset, contentBottom - verticalInset
+    )
+    val rightColor = averageColor(
+      pixels, width, height,
+      contentRight - verticalBand, contentRight,
+      contentTop + verticalInset, contentBottom - verticalInset
+    )
+    val topColor = averageColor(
+      pixels, width, height,
+      contentLeft + horizontalInset, contentRight - horizontalInset,
+      contentTop, contentTop + horizontalBand
+    )
+    val bottomColor = averageColor(
+      pixels, width, height,
+      contentLeft + horizontalInset, contentRight - horizontalInset,
+      contentBottom - horizontalBand, contentBottom
+    )
 
     _ambientColors.value = AmbientColors(
       left = leftColor,
@@ -113,59 +183,77 @@ class AmbientController(
     )
   }
 
+  /** Average in linear-light space for more faithful edge-colour sampling. */
   private fun averageColor(
     pixels: IntArray,
-    bitmapW: Int,
-    bitmapH: Int,
+    bitmapWidth: Int,
+    bitmapHeight: Int,
     startX: Int,
     endX: Int,
     startY: Int,
     endY: Int
   ): Color {
-    var totalR = 0L
-    var totalG = 0L
-    var totalB = 0L
-    var count = 0
+    if (bitmapWidth <= 0 || bitmapHeight <= 0) return Color.Transparent
 
-    val safeStartX = startX.coerceIn(0, bitmapW - 1)
-    val safeEndX = endX.coerceIn(safeStartX + 1, bitmapW)
-    val safeStartY = startY.coerceIn(0, bitmapH - 1)
-    val safeEndY = endY.coerceIn(safeStartY + 1, bitmapH)
+    val safeStartX = startX.coerceIn(0, bitmapWidth - 1)
+    val safeEndX = endX.coerceIn(safeStartX + 1, bitmapWidth)
+    val safeStartY = startY.coerceIn(0, bitmapHeight - 1)
+    val safeEndY = endY.coerceIn(safeStartY + 1, bitmapHeight)
+
+    var totalRed = 0.0
+    var totalGreen = 0.0
+    var totalBlue = 0.0
+    var count = 0
 
     for (y in safeStartY until safeEndY) {
       for (x in safeStartX until safeEndX) {
-        val pixel = pixels[y * bitmapW + x]
-        val r = (pixel shr 16) and 0xFF
-        val g = (pixel shr 8) and 0xFF
-        val b = pixel and 0xFF
-        // Ignore pure black letterbox pixels in the sample
-        if (r > 15 || g > 15 || b > 15) {
-          totalR += r
-          totalG += g
-          totalB += b
-          count++
-        }
+        val pixel = pixels[y * bitmapWidth + x]
+        if (android.graphics.Color.alpha(pixel) < 16) continue
+
+        totalRed += srgbToLinear(android.graphics.Color.red(pixel) / 255.0)
+        totalGreen += srgbToLinear(android.graphics.Color.green(pixel) / 255.0)
+        totalBlue += srgbToLinear(android.graphics.Color.blue(pixel) / 255.0)
+        count++
       }
     }
 
     if (count == 0) return Color.Transparent
 
-    val avgR = (totalR / count).toInt()
-    val avgG = (totalG / count).toInt()
-    val avgB = (totalB / count).toInt()
+    val red = linearToSrgb(totalRed / count)
+    val green = linearToSrgb(totalGreen / count)
+    val blue = linearToSrgb(totalBlue / count)
+    if (maxOf(red, green, blue) < 0.035) return Color.Transparent
 
-    return boostColor(avgR, avgG, avgB)
+    val colorInt = android.graphics.Color.rgb(
+      (red * 255.0).roundToInt().coerceIn(0, 255),
+      (green * 255.0).roundToInt().coerceIn(0, 255),
+      (blue * 255.0).roundToInt().coerceIn(0, 255)
+    )
+    return boostColor(colorInt)
   }
 
-  private fun boostColor(r: Int, g: Int, b: Int): Color {
+  private fun srgbToLinear(value: Double): Double =
+    if (value <= 0.04045) value / 12.92
+    else Math.pow((value + 0.055) / 1.055, 2.4)
+
+  private fun linearToSrgb(value: Double): Double {
+    val safe = value.coerceIn(0.0, 1.0)
+    return if (safe <= 0.0031308) safe * 12.92
+    else 1.055 * Math.pow(safe, 1.0 / 2.4) - 0.055
+  }
+
+  /** Lift luminance while preserving neutral whites and the source hue. */
+  private fun boostColor(colorInt: Int): Color {
     val hsv = FloatArray(3)
-    android.graphics.Color.RGBToHSV(r, g, b, hsv)
-    // Boost saturation by 35% for vibrant ambient light
-    hsv[1] = (hsv[1] * 1.35f).coerceIn(0.25f, 1.0f)
-    // Clamp brightness to pleasant ambient range
-    hsv[2] = (hsv[2] * 0.95f).coerceIn(0.30f, 0.80f)
-    val colorInt = android.graphics.Color.HSVToColor(hsv)
-    return Color(colorInt)
+    android.graphics.Color.RGBToHSV(
+      android.graphics.Color.red(colorInt),
+      android.graphics.Color.green(colorInt),
+      android.graphics.Color.blue(colorInt),
+      hsv
+    )
+    hsv[1] = (hsv[1] * 1.16f).coerceIn(0f, 0.96f)
+    hsv[2] = (hsv[2] * 1.28f + 0.035f).coerceAtMost(0.95f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
   }
 
   fun cleanup() {
