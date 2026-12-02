@@ -1594,23 +1594,23 @@
           </h1>
 
           <p class="lede reveal" data-delay="1">
-            Every commit ships a signed APK, so you can try the newest playback
-            improvements days before they land in a stable release.
+            Every commit ships a signed 64-bit ARM APK for modern Android phones
+            and tablets, ahead of the next stable release.
           </p>
 
           <div class="hero-cta reveal" data-delay="2">
-            <a class="btn btn--filled" href="REX-Player-preview-r${COMMIT_COUNT}-universal.apk" download
-              data-download="Universal APK">
+            <a class="btn btn--filled" href="REX-Player-preview-r${COMMIT_COUNT}-arm64-v8a.apk" download
+              data-download="arm64-v8a APK">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                 stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              Recommended APK
+              Download ARM64 APK
             </a>
             <a class="btn btn--outlined" href="#downloads">
-              All architectures
+              Download
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                 stroke-linejoin="round">
                 <path d="M12 5v14M6 13l6 6 6-6" />
@@ -1745,9 +1745,9 @@
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
             </span>
-            Download the latest APKs
+            Download the latest APK
           </h2>
-          <p>Pick the build that matches your device — or grab the universal one.</p>
+          <p>One optimized APK for 64-bit ARM Android devices.</p>
         </div>
         <span class="chip chip--good">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -1760,42 +1760,7 @@
       </div>
 
       <div class="downloads">
-        <!-- Universal -->
-        <div class="dl dl--feature">
-          <div class="dl-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="2" y1="12" x2="22" y2="12" />
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-            </svg>
-          </div>
-          <div class="dl-main">
-            <div class="dl-name">
-              Universal APK
-              <span class="badge">
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                </svg>
-                Recommended
-              </span>
-            </div>
-            <div class="dl-desc">Runs everywhere — largest file, no guesswork</div>
-          </div>
-          <div class="dl-size">${UNIVERSAL_SIZE}</div>
-          <a class="btn btn--filled btn--sm" href="REX-Player-preview-r${COMMIT_COUNT}-universal.apk" download
-            data-download="Universal APK">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            Download
-          </a>
-        </div>
-
-        <div class="dl" data-arch="arm64-v8a">
+        <div class="dl dl--feature" data-arch="arm64-v8a">
           <div class="dl-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
@@ -1806,87 +1771,11 @@
           </div>
           <div class="dl-main">
             <div class="dl-name"><code>arm64-v8a</code></div>
-            <div class="dl-desc">64-bit ARM — almost every modern phone and TV box</div>
+            <div class="dl-desc">Only supported package ABI — modern 64-bit ARM Android devices</div>
           </div>
           <div class="dl-size">${ARM64_SIZE}</div>
-          <a class="btn btn--tonal btn--sm" href="REX-Player-preview-r${COMMIT_COUNT}-arm64-v8a.apk" download
+          <a class="btn btn--filled btn--sm" href="REX-Player-preview-r${COMMIT_COUNT}-arm64-v8a.apk" download
             data-download="arm64-v8a">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            Download
-          </a>
-        </div>
-
-        <div class="dl" data-arch="armeabi-v7a">
-          <div class="dl-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <rect x="4" y="4" width="16" height="16" rx="2" />
-              <rect x="9" y="9" width="6" height="6" />
-              <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" />
-            </svg>
-          </div>
-          <div class="dl-main">
-            <div class="dl-name"><code>armeabi-v7a</code></div>
-            <div class="dl-desc">32-bit ARM — older phones and budget devices</div>
-          </div>
-          <div class="dl-size">${ARMV7_SIZE}</div>
-          <a class="btn btn--tonal btn--sm" href="REX-Player-preview-r${COMMIT_COUNT}-armeabi-v7a.apk" download
-            data-download="armeabi-v7a">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            Download
-          </a>
-        </div>
-
-        <div class="dl" data-arch="x86">
-          <div class="dl-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <rect x="2" y="3" width="20" height="14" rx="2" />
-              <path d="M8 21h8M12 17v4" />
-            </svg>
-          </div>
-          <div class="dl-main">
-            <div class="dl-name"><code>x86</code></div>
-            <div class="dl-desc">32-bit Intel — mostly for older emulators</div>
-          </div>
-          <div class="dl-size">${X86_SIZE}</div>
-          <a class="btn btn--tonal btn--sm" href="REX-Player-preview-r${COMMIT_COUNT}-x86.apk" download
-            data-download="x86">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            Download
-          </a>
-        </div>
-
-        <div class="dl" data-arch="x86_64">
-          <div class="dl-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <rect x="2" y="3" width="20" height="14" rx="2" />
-              <path d="M8 21h8M12 17v4" />
-            </svg>
-          </div>
-          <div class="dl-main">
-            <div class="dl-name"><code>x86_64</code></div>
-            <div class="dl-desc">64-bit Intel — Chromebooks and Android Studio emulators</div>
-          </div>
-          <div class="dl-size">${X86_64_SIZE}</div>
-          <a class="btn btn--tonal btn--sm" href="REX-Player-preview-r${COMMIT_COUNT}-x86_64.apk" download
-            data-download="x86_64">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
