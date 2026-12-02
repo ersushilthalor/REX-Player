@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import kotlin.math.pow
 import xyz.mpv.rex.ui.player.PlayerViewModel
 import xyz.mpv.rex.ui.player.VideoAspect
@@ -178,6 +179,83 @@ fun AmbientGlowOverlay(
           topLeft = Offset(videoSpanXStart, bottomBarStart),
           size = Size(videoSpanWidth, screenH - bottomBarStart)
         )
+      }
+
+      // Feather the actual video boundaries into the ambient light. This is drawn
+      // after the outer glow so the picture has no abrupt, hard edge against the bars.
+      val edgeFeatherPx = 24.dp.toPx()
+      val edgeBlendAlpha = (0.18f * alphaFactor).coerceIn(0f, 0.18f)
+
+      // Left edge: ambient colour is strongest at the frame boundary and fades inward.
+      if (videoLeft >= 0f && videoLeft < screenW &&
+        videoSpanHeight > 1f && animLeft != Color.Transparent
+      ) {
+        val featherEnd = minOf(videoLeft + edgeFeatherPx, videoRight, screenW)
+        if (featherEnd - videoLeft > 1f) {
+          drawRect(
+            brush = Brush.horizontalGradient(
+              colors = listOf(animLeft.copy(alpha = edgeBlendAlpha), Color.Transparent),
+              startX = videoLeft,
+              endX = featherEnd
+            ),
+            topLeft = Offset(videoLeft, videoSpanYStart),
+            size = Size(featherEnd - videoLeft, videoSpanHeight)
+          )
+        }
+      }
+
+      // Right edge: mirror the left-edge feather.
+      if (videoRight > 0f && videoRight <= screenW &&
+        videoSpanHeight > 1f && animRight != Color.Transparent
+      ) {
+        val featherStart = maxOf(videoRight - edgeFeatherPx, videoLeft, 0f)
+        if (videoRight - featherStart > 1f) {
+          drawRect(
+            brush = Brush.horizontalGradient(
+              colors = listOf(Color.Transparent, animRight.copy(alpha = edgeBlendAlpha)),
+              startX = featherStart,
+              endX = videoRight
+            ),
+            topLeft = Offset(featherStart, videoSpanYStart),
+            size = Size(videoRight - featherStart, videoSpanHeight)
+          )
+        }
+      }
+
+      // Top edge: fade the sampled top ambient colour into the picture.
+      if (videoTop >= 0f && videoTop < screenH &&
+        videoSpanWidth > 1f && animTop != Color.Transparent
+      ) {
+        val featherEnd = minOf(videoTop + edgeFeatherPx, videoBottom, screenH)
+        if (featherEnd - videoTop > 1f) {
+          drawRect(
+            brush = Brush.verticalGradient(
+              colors = listOf(animTop.copy(alpha = edgeBlendAlpha), Color.Transparent),
+              startY = videoTop,
+              endY = featherEnd
+            ),
+            topLeft = Offset(videoSpanXStart, videoTop),
+            size = Size(videoSpanWidth, featherEnd - videoTop)
+          )
+        }
+      }
+
+      // Bottom edge: mirror the top-edge feather.
+      if (videoBottom > 0f && videoBottom <= screenH &&
+        videoSpanWidth > 1f && animBottom != Color.Transparent
+      ) {
+        val featherStart = maxOf(videoBottom - edgeFeatherPx, videoTop, 0f)
+        if (videoBottom - featherStart > 1f) {
+          drawRect(
+            brush = Brush.verticalGradient(
+              colors = listOf(Color.Transparent, animBottom.copy(alpha = edgeBlendAlpha)),
+              startY = featherStart,
+              endY = videoBottom
+            ),
+            topLeft = Offset(videoSpanXStart, featherStart),
+            size = Size(videoSpanWidth, videoBottom - featherStart)
+          )
+        }
       }
     }
   }
