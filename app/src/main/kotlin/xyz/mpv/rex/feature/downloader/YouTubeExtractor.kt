@@ -40,9 +40,9 @@ class YouTubeExtractor(
     val extraClientFields: Map<String, Any> = emptyMap(),
   )
 
-  // Prefer clients that current yt-dlp uses for unauthenticated extraction.
-  // Android/Android VR/iOS are retained only as secondary fallbacks because
-  // YouTube increasingly enforces GVS PO tokens for those clients.
+  // Prefer the TV/VisionOS clients currently used by yt-dlp for unauthenticated
+  // extraction. Mobile clients remain secondary fallbacks because YouTube's
+  // media-server policies and available formats vary by player client.
   private val clientProfiles = listOf(
     ClientProfile(
       name = "TV_SAMSUNG",
