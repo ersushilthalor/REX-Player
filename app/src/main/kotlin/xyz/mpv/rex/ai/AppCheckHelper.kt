@@ -20,8 +20,9 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 @SuppressLint("ApplySharedPref")
 fun configureAppCheck(context: Context, intent: Intent?) {
   try {
-    if (FirebaseApp.getApps(context).isEmpty()) {
-      FirebaseApp.initializeApp(context)
+    if (FirebaseApp.getApps(context).isEmpty() && FirebaseApp.initializeApp(context) == null) {
+      Log.w(TAG, "Firebase configuration is missing; App Check is disabled for this build.")
+      return
     }
 
     if (BuildConfig.DEBUG) {

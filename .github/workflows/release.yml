@@ -10,116 +10,96 @@ on:
 
 jobs:
   release-for-github:
-    name: "Release for GitHub"
+    name: Release universal APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repo
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      - name: Prepare optional Firebase configuration
+        env:
+          GOOGLE_SERVICES_JSON: \${{ secrets.GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else
+            echo "::notice::GOOGLE_SERVICES_JSON secret is not set; Firebase-backed features need project configuration at runtime."
+          fi
+
       - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'adopt'
-          java-version: 17
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
 
-      - name: Make gradlew executable
+      - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Build release with Gradle
-        run: ./gradlew assembleRelease --stacktrace
+      - name: Build release APK
+        run: ./gradlew --no-daemon clean assembleRelease --stacktrace
 
       - name: Get tag name
-        if: startsWith(github.ref, 'refs/tags/')
-        run: echo "VERSION_TAG=$(basename $GITHUB_REF)" >> $GITHUB_ENV
+        run: echo "VERSION_TAG=\${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
 
-      - name: Verify build output
-        run: |
-          RELEASE_DIR="app/build/outputs/apk/release"
-          if [ ! -d "$RELEASE_DIR" ]; then
-            echo "Release directory does not exist!"
-            find app/build/outputs -name "*.apk" -type f
-            exit 1
-          fi
-          ls -lah "$RELEASE_DIR"
-
-      - name: Sign APKs
-        run: |
-          set -e
-          RELEASE_DIR="app/build/outputs/apk/release"
-          
-          echo "${{ secrets.SIGNING_KEYSTORE }}" | base64 -d > release.keystore
-          
-          APK_COUNT=$(find "$RELEASE_DIR" -name "app-*-release-unsigned.apk" -type f | wc -l)
-          if [ "$APK_COUNT" -eq 0 ]; then
-            echo "No unsigned APK files found"
-            ls -lah "$RELEASE_DIR"
-            rm release.keystore
-            exit 1
-          fi
-          
-          find "$RELEASE_DIR" -name "app-*-release-unsigned.apk" -type f | while read -r apk; do
-            signed_apk="${apk/-unsigned/}"
-          
-            $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
-              --ks release.keystore \
-              --ks-key-alias "${{ secrets.SIGNING_KEY_ALIAS }}" \
-              --ks-pass "pass:${{ secrets.SIGNING_STORE_PASSWORD }}" \
-              --key-pass "pass:${{ secrets.KEY_PASSWORD }}" \
-              --out "$signed_apk" \
-              "$apk"
-          
-            $ANDROID_HOME/build-tools/34.0.0/apksigner verify "$signed_apk"
-            rm "$apk"
-          done
-          
-          rm release.keystore
-          ls -lh "$RELEASE_DIR"/app-*-release.apk
-
-      - name: Copy build artifacts
+      - name: Package and optionally sign universal APK
+        env:
+          SIGNING_KEYSTORE: \${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEY_ALIAS: \${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: \${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: \${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
           set -euo pipefail
-          apks=("universal" "arm64-v8a" "armeabi-v7a" "x86" "x86_64")
-          for abi in "${apks[@]}"; do
-            src="app/build/outputs/apk/release/app-${abi}-release.apk"
-            dst="REX-Player-${abi}-${VERSION_TAG}.apk"
-            if [ ! -f "$src" ]; then
-              echo "::error file=$src::Signed APK for $abi was not found"
+          mapfile -t APK_FILES < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print | sort)
+          APK_COUNT="\${#APK_FILES[@]}"
+          if [[ "$APK_COUNT" -ne 1 ]]; then
+            echo "::error::Expected exactly one universal release APK; found $APK_COUNT."
+            find app/build/outputs -type f -name '*.apk' -print || true
+            exit 1
+          fi
+
+          DEST="REX-Player-universal-\${VERSION_TAG}.apk"
+          if [[ -n "$SIGNING_KEYSTORE" && -n "$SIGNING_KEY_ALIAS" && -n "$SIGNING_STORE_PASSWORD" && -n "$KEY_PASSWORD" ]]; then
+            printf '%s' "$SIGNING_KEYSTORE" | base64 -d > release.keystore
+            APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+            if [[ -z "$APKSIGNER" ]]; then
+              echo "::error::Android apksigner was not found."
               exit 1
             fi
-            cp "$src" "$dst"
-            checksum=$(sha256sum "$dst" | awk '{ print $1 }')
-            varname="apk_${abi//-/_}_sha256"
-            echo "$varname=$checksum" >> "$GITHUB_ENV"
-          done
-          
-          ls -lah REX-Player-*.apk
+            "$APKSIGNER" sign \
+              --ks release.keystore \
+              --ks-key-alias "$SIGNING_KEY_ALIAS" \
+              --ks-pass "pass:$SIGNING_STORE_PASSWORD" \
+              --key-pass "pass:$KEY_PASSWORD" \
+              --out "$DEST" \
+              "\${APK_FILES[0]}"
+            "$APKSIGNER" verify "$DEST"
+            rm -f release.keystore
+            echo "Signed release APK created."
+          else
+            cp "\${APK_FILES[0]}" "$DEST"
+            echo "::warning::Signing secrets are incomplete; the GitHub Release will contain an unsigned APK."
+          fi
+
+          sha256sum "$DEST"
+          echo "APK_SHA256=$(sha256sum "$DEST" | awk '{ print $1 }')" >> "$GITHUB_ENV"
+          ls -lh "$DEST"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.VERSION_TAG }}
-          name: REX Player ${{ env.VERSION_TAG }}
+          tag_name: \${{ env.VERSION_TAG }}
+          name: REX Player \${{ env.VERSION_TAG }}
           body: |
-            ---
-            ### Checksums
-
-            | Variant | SHA-256 |
-            | ------- | ------- |
-            | arm64-v8a | ${{ env.apk_arm64_v8a_sha256 }} |
-            | armeabi-v7a | ${{ env.apk_armeabi_v7a_sha256 }} |
-            | Universal | ${{ env.apk_universal_sha256 }} |
-            | x86 | ${{ env.apk_x86_sha256 }} |
-            | x86_64 | ${{ env.apk_x86_64_sha256 }} |
-          files: |
-            REX-Player-universal-${{ env.VERSION_TAG }}.apk
-            REX-Player-arm64-v8a-${{ env.VERSION_TAG }}.apk
-            REX-Player-armeabi-v7a-${{ env.VERSION_TAG }}.apk
-            REX-Player-x86-${{ env.VERSION_TAG }}.apk
-            REX-Player-x86_64-${{ env.VERSION_TAG }}.apk
-          draft: true
+            ### Universal APK
+            SHA-256: \${{ env.APK_SHA256 }}
+          files: REX-Player-universal-\${{ env.VERSION_TAG }}.apk
+          draft: false
           prerelease: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}

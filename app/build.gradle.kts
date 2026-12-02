@@ -7,7 +7,12 @@ plugins {
   alias(libs.plugins.kotlinx.serialization)
   alias(libs.plugins.ksp)
   alias(libs.plugins.room)
-  alias(libs.plugins.google.services)
+}
+
+// Firebase is optional for local/CI builds. Apply the Google Services plugin only
+// when a real Firebase project configuration is present in app/google-services.json.
+if (file("google-services.json").isFile) {
+  apply(plugin = "com.google.gms.google-services")
 }
 
 android {
@@ -25,7 +30,7 @@ android {
       useSupportLibrary = true
     }
 
-    buildConfigField("String", "GIT_SHA", "\"${getCommitSha()}\"")
+    buildConfigField("String", "GIT_SHA", "\"\${getCommitSha()}\"")
     buildConfigField("int", "GIT_COUNT", getCommitCount())
     // Enable update feature by default
     buildConfigField("boolean", "ENABLE_UPDATE_FEATURE", "true")
@@ -46,7 +51,7 @@ android {
 
   signingConfigs {
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
+      storeFile = file("\${rootDir}/debug.keystore")
       storePassword = "android"
       keyAlias = "androiddebugkey"
       keyPassword = "android"
@@ -81,7 +86,7 @@ android {
       initWith(getByName("release"))
       signingConfig = null
       applicationIdSuffix = ".preview"
-      versionNameSuffix = "-${getCommitCount()}"
+      versionNameSuffix = "-\${getCommitCount()}"
       buildConfigField("boolean", "IS_PREVIEW", "true")
     }
 
@@ -89,8 +94,8 @@ android {
     //
     // Debug builds are JIT-only and make transitions look worse than they are, which hides
     // the thing being evaluated. This variant is non-debuggable (so the installer AOT-compiles
-    // it like release) but skips minification and shrinking, so `installPerf` costs about as
-    // much as `installDebug` instead of the full release build.
+    // it like release) but skips minification and shrinking, so installPerf costs about as
+    // much as installDebug instead of the full release build.
     //
     // Drawback: no debugging, no attach, no Compose inspection. Use it to judge feel only.
     // Revert this block once the animation work lands.
@@ -101,9 +106,9 @@ android {
       isMinifyEnabled = false
       isShrinkResources = false
       applicationIdSuffix = ".perf"
-      versionNameSuffix = "-${getCommitCount()}"
+      versionNameSuffix = "-\${getCommitCount()}"
       matchingFallbacks += listOf("release")
-      // AGP attaches `lintVital<Variant>` to every non-debuggable variant on the assumption
+      // AGP attaches lintVital<Variant> to every non-debuggable variant on the assumption
       // it might ship. This one never does, and the analyse task took 28 minutes cold.
       lint {
         checkReleaseBuilds = false
@@ -112,7 +117,7 @@ android {
 
     named("debug") {
       signingConfig = signingConfigs.getByName("debugConfig")
-      versionNameSuffix = "-${getCommitCount()}"
+      versionNameSuffix = "-\${getCommitCount()}"
     }
   }
 
@@ -249,7 +254,7 @@ dependencies {
   implementation(libs.reorderable)
   implementation(libs.compose.markdown)
 
-  // Firebase AI Logic & App Check
+  // Firebase AI Logic & App Check (runtime configuration is optional)
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.debug)
