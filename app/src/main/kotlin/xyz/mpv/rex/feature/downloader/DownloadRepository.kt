@@ -79,6 +79,7 @@ class DownloadRepository(
       totalBytes = option.contentLengthBytes ?: 0L,
       status = DownloadStatus.QUEUED,
       userAgent = info.userAgent,
+      playerClient = info.playerClient,
     )
     cancelledIds.remove(task.id)
     _tasks.update { current ->
