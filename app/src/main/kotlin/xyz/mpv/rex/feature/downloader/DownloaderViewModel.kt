@@ -55,6 +55,29 @@ class DownloaderViewModel : ViewModel(), KoinComponent {
     _extractionState.value = ExtractionUiState.Idle
   }
 
+  /**
+   * Automatically load a copied YouTube link when the Downloader tab is opened.
+   * Ignore unrelated clipboard text and avoid re-fetching the video already
+   * shown (or currently being extracted).
+   */
+  fun loadClipboardUrl(copiedText: String) {
+    val candidate = copiedText.trim()
+    val candidateVideoId = extractor.extractVideoId(candidate) ?: return
+
+    val currentVideoId = when (val state = _extractionState.value) {
+      is ExtractionUiState.Loaded -> state.info.videoId
+      is ExtractionUiState.Loading -> extractor.extractVideoId(_urlInput.value)
+      else -> null
+    }
+
+    if (currentVideoId == candidateVideoId) {
+      _urlInput.value = candidate
+      return
+    }
+
+    fetchVideoInfo(candidate)
+  }
+
   fun fetchVideoInfo(explicitUrl: String? = null) {
     val targetUrl = (explicitUrl ?: _urlInput.value).trim()
     if (targetUrl.isBlank()) {
