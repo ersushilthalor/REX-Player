@@ -166,7 +166,7 @@ class VideoDownloadService : Service() {
             // A 403/410 commonly means the signed media URL or its client is no
             // longer accepted. Exclude the previous client and fetch a new URL
             // using another supported player profile before retrying.
-            val refreshedTask = refreshTaskStreams(activeTask)
+            val refreshedTask = refreshTaskStreams(activeTask, e.statusCode)
             task = refreshedTask
             downloadRepository.updateTask(task.id, persistToDisk = true) { current ->
               current.copy(
@@ -277,7 +277,7 @@ class VideoDownloadService : Service() {
     }
   }
 
-  private suspend fun refreshTaskStreams(task: DownloadTask): DownloadTask {
+  private suspend fun refreshTaskStreams(task: DownloadTask, rejectedStatusCode: Int): DownloadTask {
     // Tasks saved by older app versions do not have a playerClient field.
     // Those versions always tried ANDROID_VR first, so skip it on first retry.
     val previousClient = task.playerClient.ifBlank { "ANDROID_VR" }
@@ -286,8 +286,8 @@ class VideoDownloadService : Service() {
       excludedProfiles = setOf(previousClient),
     ).getOrElse { error ->
       throw IllegalStateException(
-        "YouTube rejected the previous stream (HTTP 403/410), and no alternate client returned a usable URL. " +
-          "The video may require a PO token or signed-in session: ${error.localizedMessage ?: "unknown extraction error"}",
+        "YouTube rejected the previous stream (HTTP $rejectedStatusCode), and no alternate client returned a usable URL. " +
+          "A PO-token/session check or video restriction may be preventing direct downloads: ${error.localizedMessage ?: "unknown extraction error"}",
         error,
       )
     }
