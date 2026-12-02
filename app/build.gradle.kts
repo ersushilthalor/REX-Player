@@ -22,7 +22,7 @@ android {
 
     // Package native code only for modern 64-bit ARM Android devices.
     ndk {
-      abiFilters += "arm64-v8a"
+      abiFilters += listOf("arm64-v8a")
     }
 
     vectorDrawables {
