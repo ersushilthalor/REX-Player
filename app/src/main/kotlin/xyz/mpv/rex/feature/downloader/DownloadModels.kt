@@ -33,6 +33,7 @@ data class ExtractedVideoInfo(
   val thumbnailUrl: String?,
   val formats: List<VideoFormatOption>,
   val userAgent: String = DEFAULT_YOUTUBE_USER_AGENT,
+  val playerClient: String = "",
 )
 
 @Serializable
@@ -67,8 +68,10 @@ data class DownloadTask(
   val outputFileName: String? = null,
   val errorMessage: String? = null,
   val createdAtMs: Long = System.currentTimeMillis(),
-  // Keep the same client identity used to extract YouTube's temporary media URLs.
+  // Keep the client identity used to extract YouTube's temporary media URLs.
   val userAgent: String = DEFAULT_YOUTUBE_USER_AGENT,
+  // Default keeps older persisted download history backward-compatible.
+  val playerClient: String = "",
 ) {
   val progressFraction: Float
     get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
