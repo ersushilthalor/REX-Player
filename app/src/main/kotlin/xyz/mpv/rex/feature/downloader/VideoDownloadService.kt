@@ -36,8 +36,10 @@ import xyz.mpv.rex.R
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 class VideoDownloadService : Service() {
   companion object {
@@ -49,6 +51,7 @@ class VideoDownloadService : Service() {
 
   private val downloadRepository: DownloadRepository by inject()
   private val okHttpClient: OkHttpClient by inject()
+  private val youtubeExtractor: YouTubeExtractor by inject()
   private val notificationManager by lazy {
     getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
   }
@@ -102,14 +105,15 @@ class VideoDownloadService : Service() {
     super.onDestroy()
   }
 
-  private fun processQueue() {
+  private suspend fun processQueue() {
     while (true) {
       val task = downloadRepository.nextQueuedTask() ?: break
       executeTask(task)
     }
   }
 
-  private fun executeTask(task: DownloadTask) {
+  private suspend fun executeTask(initialTask: DownloadTask) {
+    var task = initialTask
     val workDir = File(cacheDir, "dl_${task.id}").apply { mkdirs() }
     val rawVideoFile = File(workDir, "video_part.${task.containerExtension}")
     val rawAudioFile = File(workDir, "audio_part.m4a")
@@ -120,10 +124,60 @@ class VideoDownloadService : Service() {
         it.copy(status = DownloadStatus.DOWNLOADING, errorMessage = null)
       }
 
+      suspend fun downloadStream(
+        isAudioStream: Boolean,
+        targetFile: File,
+        baseDownloaded: Long,
+        knownTotalBytes: Long,
+        phaseLabel: String,
+      ): Long {
+        val streamUrl = if (isAudioStream) task.audioUrl else task.videoUrl
+        if (streamUrl.isNullOrBlank()) {
+          throw IllegalStateException("The selected YouTube format is missing its ${if (isAudioStream) "audio" else "video"} stream URL.")
+        }
+        return try {
+          probeOrDownload(
+            task = task,
+            url = streamUrl,
+            targetFile = targetFile,
+            baseDownloaded = baseDownloaded,
+            knownTotalBytes = knownTotalBytes,
+            phaseLabel = phaseLabel,
+          )
+        } catch (e: HttpStatusException) {
+          if (e.statusCode !in setOf(401, 403, 410)) throw e
+
+          // YouTube media URLs are signed and expire. Refresh metadata and retry once,
+          // preserving the selected resolution/container instead of retrying a stale URL.
+          val refreshedTask = refreshTaskStreams(task)
+          task = refreshedTask
+          downloadRepository.updateTask(task.id, persistToDisk = true) { current ->
+            current.copy(
+              videoUrl = refreshedTask.videoUrl,
+              audioUrl = refreshedTask.audioUrl,
+              userAgent = refreshedTask.userAgent,
+              totalBytes = refreshedTask.totalBytes,
+              qualityLabel = refreshedTask.qualityLabel,
+              formatSubLabel = refreshedTask.formatSubLabel,
+            )
+          }
+          val retryUrl = (if (isAudioStream) refreshedTask.audioUrl else refreshedTask.videoUrl)
+            ?: throw IllegalStateException("YouTube did not return a refreshed stream URL.", e)
+          Log.i(TAG, "Refreshed YouTube stream after HTTP ${e.statusCode} for video ${task.videoId}")
+          probeOrDownload(
+            task = task,
+            url = retryUrl,
+            targetFile = targetFile,
+            baseDownloaded = baseDownloaded,
+            knownTotalBytes = refreshedTask.totalBytes,
+            phaseLabel = phaseLabel,
+          )
+        }
+      }
+
       if (task.needsMuxing && !task.audioUrl.isNullOrBlank()) {
-        val videoSize = probeOrDownload(
-          task = task,
-          url = task.videoUrl,
+        val videoSize = downloadStream(
+          isAudioStream = false,
           targetFile = rawVideoFile,
           baseDownloaded = 0L,
           knownTotalBytes = task.totalBytes,
@@ -131,9 +185,8 @@ class VideoDownloadService : Service() {
         )
         if (downloadRepository.isCancelled(task.id)) throw CancellationException("Cancelled")
 
-        probeOrDownload(
-          task = task,
-          url = task.audioUrl,
+        downloadStream(
+          isAudioStream = true,
           targetFile = rawAudioFile,
           baseDownloaded = videoSize,
           knownTotalBytes = maxOf(task.totalBytes, videoSize + 1_000_000L),
@@ -158,9 +211,8 @@ class VideoDownloadService : Service() {
         }
         muxAudioAndVideo(rawVideoFile, rawAudioFile, muxedFile, muxFormat)
       } else {
-        probeOrDownload(
-          task = task,
-          url = task.videoUrl,
+        downloadStream(
+          isAudioStream = false,
           targetFile = muxedFile,
           baseDownloaded = 0L,
           knownTotalBytes = task.totalBytes,
@@ -211,6 +263,50 @@ class VideoDownloadService : Service() {
     }
   }
 
+  private suspend fun refreshTaskStreams(task: DownloadTask): DownloadTask {
+    val info = youtubeExtractor.extract("https://www.youtube.com/watch?v=${task.videoId}").getOrElse { error ->
+      throw IllegalStateException(
+        "YouTube returned an expired/forbidden stream URL and refresh failed: ${error.localizedMessage ?: "unknown extraction error"}",
+        error,
+      )
+    }
+
+    val candidates = info.formats.filter {
+      it.isAudioOnly == task.isAudioOnly &&
+        it.needsMuxing == task.needsMuxing &&
+        it.containerExtension.equals(task.containerExtension, ignoreCase = true)
+    }
+    if (candidates.isEmpty()) {
+      throw IllegalStateException("YouTube no longer exposes the selected ${task.containerExtension} format.")
+    }
+
+    val requestedHeight = Regex("""(\\d{3,4})p""")
+      .find(task.qualityLabel)
+      ?.groupValues
+      ?.getOrNull(1)
+      ?.toIntOrNull()
+
+    val option = candidates.firstOrNull { it.label.equals(task.qualityLabel, ignoreCase = true) }
+      ?: requestedHeight?.let { height -> candidates.firstOrNull { it.height == height } }
+      ?: requestedHeight?.let { height ->
+        candidates.minByOrNull { abs((it.height ?: 0) - height) }
+      }
+      ?: candidates.maxByOrNull { it.bitrate ?: 0L }
+      ?: throw IllegalStateException("No compatible YouTube format is available.")
+
+    return task.copy(
+      qualityLabel = option.label,
+      formatSubLabel = option.subLabel,
+      videoUrl = option.videoUrl,
+      audioUrl = option.audioUrl,
+      isAudioOnly = option.isAudioOnly,
+      needsMuxing = option.needsMuxing,
+      containerExtension = option.containerExtension,
+      totalBytes = option.contentLengthBytes ?: task.totalBytes,
+      userAgent = info.userAgent,
+    )
+  }
+
   private fun probeOrDownload(
     task: DownloadTask,
     url: String,
@@ -221,12 +317,17 @@ class VideoDownloadService : Service() {
   ): Long {
     val request = Request.Builder()
       .url(url)
-      .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+      .header("User-Agent", task.userAgent.ifBlank { DEFAULT_YOUTUBE_USER_AGENT })
+      .header("Referer", "https://www.youtube.com/watch?v=${task.videoId}")
+      .header("Origin", "https://www.youtube.com")
+      .header("Accept", "*/*")
+      .header("Accept-Encoding", "identity")
+      .header("Cache-Control", "no-cache")
       .build()
 
     okHttpClient.newCall(request).execute().use { response ->
       if (!response.isSuccessful) {
-        throw IllegalStateException("HTTP ${response.code}: ${response.message}")
+        throw HttpStatusException(response.code, "HTTP ${response.code}: ${response.message}")
       }
       val body = response.body ?: throw IllegalStateException("Empty download response")
       val contentLen = body.contentLength().takeIf { it > 0L } ?: 0L
@@ -399,6 +500,8 @@ class VideoDownloadService : Service() {
       return Uri.fromFile(dest).toString()
     }
   }
+
+  private class HttpStatusException(val statusCode: Int, message: String) : IOException(message)
 
   private fun sanitizeFilename(raw: String): String =
     raw.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().ifBlank { "rex_download" }
