@@ -256,7 +256,6 @@ dependencies {
 
   // Firebase AI Logic & App Check (runtime configuration is optional)
   implementation(platform(libs.firebase.bom))
-  implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.debug)
   implementation(libs.firebase.appcheck.recaptcha)
 
