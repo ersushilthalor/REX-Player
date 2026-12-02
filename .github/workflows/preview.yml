@@ -17,16 +17,8 @@ jobs:
       commit_count: ${{ steps.set_commit.outputs.commit_count }}
       build_time: ${{ steps.set_commit.outputs.build_time }}
       changelog: ${{ steps.changelog.outputs.changelog }}
-      universal_size: ${{ steps.set_commit.outputs.universal_size }}
-      arm64-v8a_size: ${{ steps.set_commit.outputs.arm64-v8a_size }}
-      armeabi-v7a_size: ${{ steps.set_commit.outputs.armeabi-v7a_size }}
-      x86_size: ${{ steps.set_commit.outputs.x86_size }}
-      x86_64_size: ${{ steps.set_commit.outputs.x86_64_size }}
-      universal_bytes: ${{ steps.set_commit.outputs.universal_bytes }}
-      arm64-v8a_bytes: ${{ steps.set_commit.outputs.arm64-v8a_bytes }}
-      armeabi-v7a_bytes: ${{ steps.set_commit.outputs.armeabi-v7a_bytes }}
-      x86_bytes: ${{ steps.set_commit.outputs.x86_bytes }}
-      x86_64_bytes: ${{ steps.set_commit.outputs.x86_64_bytes }}
+      arm64_size: ${{ steps.set_commit.outputs.arm64_size }}
+      arm64_bytes: ${{ steps.set_commit.outputs.arm64_bytes }}
 
     steps:
       - name: Checkout repo
@@ -67,40 +59,53 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew assemblePreview
 
-      - name: Sign APKs
+      - name: Verify and sign the arm64-v8a APK
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
-          set -e
+          set -euo pipefail
+          : "${SIGNING_KEYSTORE:?Add SIGNING_KEYSTORE (base64-encoded JKS) to GitHub Actions secrets.}"
+          : "${SIGNING_KEY_ALIAS:?Add SIGNING_KEY_ALIAS to GitHub Actions secrets.}"
+          : "${SIGNING_STORE_PASSWORD:?Add SIGNING_STORE_PASSWORD to GitHub Actions secrets.}"
+          : "${KEY_PASSWORD:?Add KEY_PASSWORD to GitHub Actions secrets.}"
+
           RELEASE_DIR="app/build/outputs/apk/preview"
-          
-          echo "${{ secrets.SIGNING_KEYSTORE }}" | base64 -d > release.keystore
-          
-          # Find all unsigned APKs
-          APK_COUNT=$(find "$RELEASE_DIR" -name "app-*-preview-unsigned.apk" -type f | wc -l)
-          if [ "$APK_COUNT" -eq 0 ]; then
-            echo "No unsigned APK files found"
+          mapfile -t APK_FILES < <(find "$RELEASE_DIR" -maxdepth 1 -type f -name '*.apk' -print | sort)
+          if [[ "${#APK_FILES[@]}" -ne 1 ]]; then
+            echo "::error::Expected one preview APK; found ${#APK_FILES[@]}."
             ls -lah "$RELEASE_DIR"
-            rm release.keystore
             exit 1
           fi
-          
-          find "$RELEASE_DIR" -name "app-*-preview-unsigned.apk" -type f | while read -r apk; do
-            # Rename output to remove -unsigned suffix
-            signed_apk="${apk/-unsigned/}"
-          
-            $ANDROID_HOME/build-tools/35.0.0/apksigner sign \
-              --ks release.keystore \
-              --ks-key-alias "${{ secrets.SIGNING_KEY_ALIAS }}" \
-              --ks-pass "pass:${{ secrets.SIGNING_STORE_PASSWORD }}" \
-              --key-pass "pass:${{ secrets.KEY_PASSWORD }}" \
-              --out "$signed_apk" \
-              "$apk"
-          
-            $ANDROID_HOME/build-tools/35.0.0/apksigner verify "$signed_apk"
-            rm "$apk"
-          done
-          
-          rm release.keystore
-          ls -lh "$RELEASE_DIR"/app-*-preview.apk
+
+          ABI_LIST="$(unzip -Z1 "${APK_FILES[0]}" | awk -F/ '$1 == "lib" && NF >= 3 { print $2 }' | sort -u)"
+          if [[ "$ABI_LIST" != "arm64-v8a" ]]; then
+            echo "::error::Preview APK must contain only arm64-v8a native libraries; found: ${ABI_LIST:-none}"
+            exit 1
+          fi
+
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > release.keystore
+          trap 'rm -f release.keystore' EXIT
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::Android apksigner was not found."
+            exit 1
+          fi
+
+          SIGNED_APK="$RELEASE_DIR/app-arm64-v8a-preview.apk"
+          "$APKSIGNER" sign \
+            --ks release.keystore \
+            --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass "pass:$SIGNING_STORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --out "$SIGNED_APK" \
+            "${APK_FILES[0]}"
+          "$APKSIGNER" verify --verbose --print-certs "$SIGNED_APK"
+          rm -f "${APK_FILES[0]}"
+          ls -lh "$SIGNED_APK"
 
       - name: Copy build artifacts
         id: set_commit
@@ -111,26 +116,20 @@ jobs:
           echo "commit_count=$commit_count" >> $GITHUB_OUTPUT
           echo "build_time=$build_time" >> $GITHUB_OUTPUT
 
-          declare -a apks=("universal" "arm64-v8a" "armeabi-v7a" "x86" "x86_64")
+          src="app/build/outputs/apk/preview/app-arm64-v8a-preview.apk"
+          dest="output/REX-Player-preview-r${commit_count}-arm64-v8a.apk"
           mkdir -p output
-          
-          for arch in "${apks[@]}"; do
-            src="app/build/outputs/apk/preview/app-${arch}-preview.apk"
-            dest="output/REX-Player-preview-r${commit_count}-${arch}.apk"
-            
-            if [ ! -f "$src" ]; then
-              echo "::error file=$src::Signed APK for $arch was not found"
-              exit 1
-            fi
-            
-            cp "$src" "$dest"
-          
-            # Get file size in human-readable format and bytes
-            size=$(du -h "$dest" | cut -f1)
-            bytes=$(stat -c%s "$dest")
-            echo "${arch}_size=$size" >> $GITHUB_OUTPUT
-            echo "${arch}_bytes=$bytes" >> $GITHUB_OUTPUT
-          done
+
+          if [ ! -f "$src" ]; then
+            echo "::error file=$src::Signed arm64-v8a APK was not found"
+            exit 1
+          fi
+
+          cp "$src" "$dest"
+          size=$(du -h "$dest" | cut -f1)
+          bytes=$(stat -c%s "$dest")
+          echo "arm64_size=$size" >> $GITHUB_OUTPUT
+          echo "arm64_bytes=$bytes" >> $GITHUB_OUTPUT
 
       - name: Upload all artifacts
         uses: actions/upload-artifact@v4
@@ -156,24 +155,9 @@ jobs:
           export COMMIT_COUNT=${{ needs.build.outputs.commit_count }}
           export BUILD_TIME="${{ needs.build.outputs.build_time }}"
           export BRANCH_NAME="${{ github.ref_name }}"
-          export UNIVERSAL_SIZE="${{ needs.build.outputs.universal_size }}"
-          export ARM64_SIZE="${{ needs.build.outputs.arm64-v8a_size }}"
-          export ARMV7_SIZE="${{ needs.build.outputs.armeabi-v7a_size }}"
-          export X86_SIZE="${{ needs.build.outputs.x86_size }}"
-          export X86_64_SIZE="${{ needs.build.outputs.x86_64_size }}"
-          
-          export UNIVERSAL_BYTES=$(stat -c%s ./public/REX-Player-preview-r${COMMIT_COUNT}-universal.apk 2>/dev/null || echo "${{ needs.build.outputs.universal_bytes }}")
-          export ARM64_BYTES=$(stat -c%s ./public/REX-Player-preview-r${COMMIT_COUNT}-arm64-v8a.apk 2>/dev/null || echo "${{ needs.build.outputs.arm64-v8a_bytes }}")
-          export ARMV7_BYTES=$(stat -c%s ./public/REX-Player-preview-r${COMMIT_COUNT}-armeabi-v7a.apk 2>/dev/null || echo "${{ needs.build.outputs.armeabi-v7a_bytes }}")
-          export X86_BYTES=$(stat -c%s ./public/REX-Player-preview-r${COMMIT_COUNT}-x86.apk 2>/dev/null || echo "${{ needs.build.outputs.x86_bytes }}")
-          export X86_64_BYTES=$(stat -c%s ./public/REX-Player-preview-r${COMMIT_COUNT}-x86_64.apk 2>/dev/null || echo "${{ needs.build.outputs.x86_64_bytes }}")
-          
-          export UNIVERSAL_BYTES=${UNIVERSAL_BYTES:-0}
-          export ARM64_BYTES=${ARM64_BYTES:-0}
-          export ARMV7_BYTES=${ARMV7_BYTES:-0}
-          export X86_BYTES=${X86_BYTES:-0}
-          export X86_64_BYTES=${X86_64_BYTES:-0}
-          
+          export ARM64_SIZE="${{ needs.build.outputs.arm64_size }}"
+          export ARM64_BYTES=$(stat -c%s ./public/REX-Player-preview-r${COMMIT_COUNT}-arm64-v8a.apk)
+          export ARM64_BYTES=${ARM64_BYTES:-0}          
           envsubst < .github/workflows/preview.template.html > ./public/index.html
           envsubst < .github/workflows/preview.template.json > ./public/version.json
 
