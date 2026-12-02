@@ -118,7 +118,6 @@ import xyz.mpv.rex.ui.player.PlaybackControlsPosition
 import xyz.mpv.rex.ui.player.PlayerActivity
 import xyz.mpv.rex.ui.player.PlayerUpdates
 import xyz.mpv.rex.ui.player.PlayerViewModel
-import xyz.mpv.rex.ui.player.PhotonVideoLens
 import xyz.mpv.rex.ui.player.PlayerTutorialManager
 import xyz.mpv.rex.ui.player.Sheets
 import xyz.mpv.rex.ui.player.TrackSelector
@@ -1873,7 +1872,7 @@ fun PlayerControls(
             zoomRatio = photonSpecialVideo.zoomRatio,
             activeLens = photonSpecialVideo.activeLens,
             hasUltraWide = photonSpecialVideo.ultraWideTrackId != null,
-            onZoomChange = viewModel::setPhotonSpecialVideoZoom,
+            onZoomChange = { zoom -> viewModel.setPhotonSpecialVideoZoom(zoom) },
             modifier = Modifier.constrainAs(photonSpecialZoom) {
               start.linkTo(parent.start, 20.dp)
               end.linkTo(parent.end, 20.dp)
