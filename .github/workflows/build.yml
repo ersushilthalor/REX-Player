@@ -55,6 +55,7 @@ jobs:
             exit 1
           fi
           echo "Verified native ABI: $ABI_LIST"
+
       - name: Sign and verify arm64-v8a APK
         if: github.event_name != 'pull_request'
         env:
@@ -65,10 +66,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          : "${SIGNING_KEYSTORE:?Add SIGNING_KEYSTORE (base64-encoded JKS) to GitHub Actions secrets.}"
-          : "${SIGNING_KEY_ALIAS:?Add SIGNING_KEY_ALIAS to GitHub Actions secrets.}"
-          : "${SIGNING_STORE_PASSWORD:?Add SIGNING_STORE_PASSWORD to GitHub Actions secrets.}"
-          : "${KEY_PASSWORD:?Add KEY_PASSWORD to GitHub Actions secrets.}"
 
           mapfile -t APK_FILES < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print | sort)
           if [[ "${#APK_FILES[@]}" -ne 1 ]]; then
@@ -79,8 +76,42 @@ jobs:
 
           mkdir -p dist
           DEST="dist/REX-Player-arm64-v8a-${GITHUB_SHA:0:7}-signed.apk"
-          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > release.keystore
-          trap 'rm -f release.keystore' EXIT
+          KEYSTORE_PATH="${RUNNER_TEMP}/rex-player-ci-signing.p12"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+
+          SECRET_COUNT=0
+          [[ -n "${SIGNING_KEYSTORE:-}" ]] && SECRET_COUNT=$((SECRET_COUNT + 1))
+          [[ -n "${SIGNING_KEY_ALIAS:-}" ]] && SECRET_COUNT=$((SECRET_COUNT + 1))
+          [[ -n "${SIGNING_STORE_PASSWORD:-}" ]] && SECRET_COUNT=$((SECRET_COUNT + 1))
+          [[ -n "${KEY_PASSWORD:-}" ]] && SECRET_COUNT=$((SECRET_COUNT + 1))
+
+          if [[ "$SECRET_COUNT" -eq 4 ]]; then
+            echo "Using repository-provided release signing credentials."
+            printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$KEYSTORE_PATH"
+            KEY_ALIAS="$SIGNING_KEY_ALIAS"
+            STORE_PASSWORD="$SIGNING_STORE_PASSWORD"
+            PRIVATE_KEY_PASSWORD="$KEY_PASSWORD"
+          elif [[ "$SECRET_COUNT" -eq 0 ]]; then
+            echo "::warning::No release signing secrets are configured. Generating a temporary CI-only key."
+            echo "::warning::This APK is installable, but it cannot update an APK signed with a different key. Configure all four signing secrets for stable release signing."
+            KEY_ALIAS="rexplayer-ci"
+            STORE_PASSWORD="android"
+            PRIVATE_KEY_PASSWORD="android"
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -storepass "$STORE_PASSWORD" \
+              -keypass "$PRIVATE_KEY_PASSWORD" \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=REX Player CI,O=REX Player,C=IN"
+          else
+            echo "::error::Signing secrets are only partially configured. Set all four signing secrets or remove all four to use the CI fallback."
+            exit 1
+          fi
+
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           if [[ -z "$APKSIGNER" ]]; then
             echo "::error::Android apksigner was not found."
@@ -88,12 +119,13 @@ jobs:
           fi
 
           "$APKSIGNER" sign \
-            --ks release.keystore \
-            --ks-key-alias "$SIGNING_KEY_ALIAS" \
-            --ks-pass "pass:$SIGNING_STORE_PASSWORD" \
-            --key-pass "pass:$KEY_PASSWORD" \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$STORE_PASSWORD" \
+            --key-pass "pass:$PRIVATE_KEY_PASSWORD" \
             --out "$DEST" \
             "${APK_FILES[0]}"
+
           "$APKSIGNER" verify --verbose --print-certs "$DEST"
           sha256sum "$DEST"
           ls -lh "$DEST"
