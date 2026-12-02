@@ -44,6 +44,15 @@ class YouTubeExtractor(
   // extraction. Mobile clients remain secondary fallbacks because YouTube's
   // media-server policies and available formats vary by player client.
   private val clientProfiles = listOf(
+    // web_embedded is a useful fallback for media-server 403s seen with
+    // mobile/legacy clients. Keep it first so new downloads avoid stale VR URLs.
+    ClientProfile(
+      name = "WEB_EMBEDDED",
+      clientName = "WEB_EMBEDDED_PLAYER",
+      clientVersion = "2.20260708.00.00",
+      clientId = 56,
+      userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
+    ),
     ClientProfile(
       name = "TV_SAMSUNG",
       clientName = "TVHTML5",
@@ -236,7 +245,14 @@ class YouTubeExtractor(
       put("videoId", videoId)
       put("contentCheckOk", true)
       put("racyCheckOk", true)
-      put("context", JSONObject().put("client", clientObj))
+      val context = JSONObject().put("client", clientObj)
+      if (profile.name == "WEB_EMBEDDED") {
+        context.put(
+          "thirdParty",
+          JSONObject().put("embedUrl", "https://www.youtube.com/"),
+        )
+      }
+      put("context", context)
     }
 
     val request = Request.Builder()
