@@ -90,7 +90,8 @@ fun AmbientGlowOverlay(
     val videoBottom = centerY + renderedH / 2f
 
     // The overlay is strictly confined to the unused screen margins.
-    // No feather, tint, or glow is drawn over even one video pixel.
+    // Each gradient reaches the sampled picture-edge colour at the boundary,
+    // then fades outward. No feather, tint, or glow is drawn over video pixels.
     val leftMargin = videoLeft.coerceIn(0f, screenW)
     val rightMarginStart = videoRight.coerceIn(0f, screenW)
     val topMargin = videoTop.coerceIn(0f, screenH)
@@ -112,8 +113,7 @@ fun AmbientGlowOverlay(
           brush = Brush.horizontalGradient(
             colorStops = arrayOf(
               0f to glow.copy(alpha = 0f),
-              0.68f to glow,
-              1f to glow.copy(alpha = 0f)
+              1f to glow
             ),
             startX = 0f,
             endX = leftMargin
@@ -128,8 +128,7 @@ fun AmbientGlowOverlay(
         drawRect(
           brush = Brush.horizontalGradient(
             colorStops = arrayOf(
-              0f to glow.copy(alpha = 0f),
-              0.32f to glow,
+              0f to glow,
               1f to glow.copy(alpha = 0f)
             ),
             startX = rightMarginStart,
