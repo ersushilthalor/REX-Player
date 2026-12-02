@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build universal release APK
+    name: Build arm64-v8a release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -24,18 +24,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Prepare optional Firebase configuration
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        shell: bash
-        run: |
-          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Firebase project configuration installed."
-          else
-            echo "::notice::GOOGLE_SERVICES_JSON secret is not set; building without Firebase project configuration."
-          fi
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -50,7 +38,24 @@ jobs:
       - name: Build release APK
         run: ./gradlew --no-daemon clean assembleRelease --stacktrace
 
-      - name: Sign and verify universal APK
+      - name: Verify arm64-v8a-only APK contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APK_FILES < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print | sort)
+          if [[ "${#APK_FILES[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one arm64-v8a release APK; found ${#APK_FILES[@]}."
+            find app/build/outputs -type f -name '*.apk' -print || true
+            exit 1
+          fi
+
+          ABI_LIST="$(unzip -Z1 "${APK_FILES[0]}" | awk -F/ '$1 == "lib" && NF >= 3 { print $2 }' | sort -u)"
+          if [[ "$ABI_LIST" != "arm64-v8a" ]]; then
+            echo "::error::APK must contain only arm64-v8a native libraries. Found: ${ABI_LIST:-none}"
+            exit 1
+          fi
+          echo "Verified native ABI: $ABI_LIST"
+      - name: Sign and verify arm64-v8a APK
         if: github.event_name != 'pull_request'
         env:
           SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
@@ -67,13 +72,13 @@ jobs:
 
           mapfile -t APK_FILES < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print | sort)
           if [[ "${#APK_FILES[@]}" -ne 1 ]]; then
-            echo "::error::Expected exactly one universal release APK; found ${#APK_FILES[@]}."
+            echo "::error::Expected exactly one arm64-v8a release APK; found ${#APK_FILES[@]}."
             find app/build/outputs -type f -name '*.apk' -print || true
             exit 1
           fi
 
           mkdir -p dist
-          DEST="dist/REX-Player-universal-${GITHUB_SHA:0:7}-signed.apk"
+          DEST="dist/REX-Player-arm64-v8a-${GITHUB_SHA:0:7}-signed.apk"
           printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > release.keystore
           trap 'rm -f release.keystore' EXIT
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
@@ -93,11 +98,11 @@ jobs:
           sha256sum "$DEST"
           ls -lh "$DEST"
 
-      - name: Upload signed universal APK
+      - name: Upload signed arm64-v8a APK
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: REX-Player-universal-release-signed-${{ github.sha }}
-          path: dist/REX-Player-universal-*-signed.apk
+          name: REX-Player-arm64-v8a-release-signed-${{ github.sha }}
+          path: dist/REX-Player-arm64-v8a-*-signed.apk
           if-no-files-found: error
           retention-days: 14
