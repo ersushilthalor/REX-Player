@@ -47,6 +47,8 @@ class VideoDownloadService : Service() {
     private const val CHANNEL_ID = "rex_video_downloads"
     private const val NOTIFICATION_ID = 4201
     private const val COMPLETED_NOTIFICATION_BASE_ID = 4300
+    // Fallback for API 26-27, where MediaExtractor.sampleSize is unavailable.
+    private const val FALLBACK_MUX_SAMPLE_BUFFER_BYTES = 4 * 1024 * 1024
   }
 
   private val downloadRepository: DownloadRepository by inject()
@@ -405,60 +407,88 @@ class VideoDownloadService : Service() {
       muxer = muxerInstance
 
       var videoTrackIndex = -1
-      var videoSrcIndex = -1
+      var videoTrackFormat: MediaFormat? = null
       for (i in 0 until videoExtractor.trackCount) {
         val format = videoExtractor.getTrackFormat(i)
         val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
         if (mime.startsWith("video/")) {
           videoExtractor.selectTrack(i)
-          videoSrcIndex = i
           videoTrackIndex = muxerInstance.addTrack(format)
+          videoTrackFormat = format
           break
         }
       }
 
       var audioTrackIndex = -1
-      var audioSrcIndex = -1
+      var audioTrackFormat: MediaFormat? = null
       for (i in 0 until audioExtractor.trackCount) {
         val format = audioExtractor.getTrackFormat(i)
         val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
         if (mime.startsWith("audio/")) {
           audioExtractor.selectTrack(i)
-          audioSrcIndex = i
           audioTrackIndex = muxerInstance.addTrack(format)
+          audioTrackFormat = format
           break
         }
       }
 
-      if (videoSrcIndex == -1) throw IllegalStateException("No video track found to mux")
-      if (audioSrcIndex == -1) throw IllegalStateException("No audio track found to mux")
+      val selectedVideoFormat = videoTrackFormat
+        ?: throw IllegalStateException("No video track found to mux")
+      val selectedAudioFormat = audioTrackFormat
+        ?: throw IllegalStateException("No audio track found to mux")
 
       muxerInstance.start()
 
-      val buffer = ByteBuffer.allocate(1024 * 1024)
-      val bufferInfo = MediaCodec.BufferInfo()
+      fun copyTrackSamples(
+        extractor: MediaExtractor,
+        trackIndex: Int,
+        format: MediaFormat,
+      ) {
+        val maxInputSize = runCatching {
+          if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+            format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(0)
+          } else {
+            0
+          }
+        }.getOrDefault(0)
 
-      // Copy video samples
-      while (true) {
-        bufferInfo.offset = 0
-        bufferInfo.size = videoExtractor.readSampleData(buffer, 0)
-        if (bufferInfo.size < 0) break
-        bufferInfo.presentationTimeUs = videoExtractor.sampleTime
-        bufferInfo.flags = videoExtractor.sampleFlags
-        muxerInstance.writeSampleData(videoTrackIndex, buffer, bufferInfo)
-        videoExtractor.advance()
+        var buffer = ByteBuffer.allocateDirect(
+          maxOf(FALLBACK_MUX_SAMPLE_BUFFER_BYTES, maxInputSize)
+        )
+        val bufferInfo = MediaCodec.BufferInfo()
+
+        while (true) {
+          // API 28+ exposes the exact compressed sample size before reading each frame.
+          val sampleSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            extractor.sampleSize
+          } else {
+            -1L
+          }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && sampleSize < 0L) break
+          if (sampleSize > Int.MAX_VALUE) {
+            throw IllegalStateException("Media sample is too large to mux: $sampleSize bytes")
+          }
+          if (sampleSize > buffer.capacity().toLong()) {
+            buffer = ByteBuffer.allocateDirect(sampleSize.toInt())
+          }
+
+          buffer.clear()
+          val size = extractor.readSampleData(buffer, 0)
+          if (size < 0) break
+
+          bufferInfo.offset = 0
+          bufferInfo.size = size
+          bufferInfo.presentationTimeUs = extractor.sampleTime
+          bufferInfo.flags = extractor.sampleFlags
+          buffer.position(0)
+          buffer.limit(size)
+          muxerInstance.writeSampleData(trackIndex, buffer, bufferInfo)
+          extractor.advance()
+        }
       }
 
-      // Copy audio samples
-      while (true) {
-        bufferInfo.offset = 0
-        bufferInfo.size = audioExtractor.readSampleData(buffer, 0)
-        if (bufferInfo.size < 0) break
-        bufferInfo.presentationTimeUs = audioExtractor.sampleTime
-        bufferInfo.flags = audioExtractor.sampleFlags
-        muxerInstance.writeSampleData(audioTrackIndex, buffer, bufferInfo)
-        audioExtractor.advance()
-      }
+      copyTrackSamples(videoExtractor, videoTrackIndex, selectedVideoFormat)
+      copyTrackSamples(audioExtractor, audioTrackIndex, selectedAudioFormat)
 
       muxerInstance.stop()
     } finally {
